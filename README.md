@@ -1,0 +1,89 @@
+# BioVRML 2.0
+
+Treino em realidade virtual do posicionamento dos **10 eletrodos do ECG de 12 derivações**, para Android
+(óculos tipo Cardboard ou tela única). É a recriação do [BioVRML3d](https://github.com/marcelnagm/BioVRML3d),
+que era Java 3D + VRML no desktop.
+
+O aluno pega cada eletrodo numa bandeja, posiciona no paciente e o sistema diz se está **correto ou não**:
+
+| Eletrodo | Local correto |
+|---|---|
+| **PE / LA** – Punho Esquerdo | antebraço esquerdo, junto ao punho |
+| **PD / RA** – Punho Direito | antebraço direito, junto ao punho |
+| **TE / LL** – Tornozelo Esquerdo | perna esquerda, junto ao tornozelo |
+| **TD / RL** – Tornozelo Direito | perna direita, junto ao tornozelo |
+| **V1** | 4º espaço intercostal, borda esternal **direita** |
+| **V2** | 4º espaço intercostal, borda esternal **esquerda** |
+| **V3** | ponto médio entre V2 e V4 |
+| **V4** | 5º espaço intercostal, linha hemiclavicular esquerda |
+| **V5** | mesmo nível de V4, linha axilar anterior |
+| **V6** | mesmo nível de V4, linha axilar média |
+
+Cores dos eletrodos no padrão IEC 60601 (usado no Brasil).
+
+## Como usar
+
+- **Olhar** é o cursor (a mira branca). **Tocar na tela** (ou o botão do Cardboard / botão A de um controle) é o clique.
+- Olhe para um eletrodo na bandeja → toque (pega). Olhe para o paciente → toque (posiciona).
+  Tocar no vazio devolve o eletrodo à bandeja; tocar num eletrodo já colocado o pega de volta.
+- O **painel** (do lado oposto da maca) lista os 10 eletrodos com verde/vermelho, igual ao
+  "Painel de Verificação de Plugs" do original, e mostra a dica de correção
+  (ex.: "Mova cerca de 3 cm para a cabeça"). Os botões do painel também funcionam pelo olhar + toque.
+- **Volume +** alterna entre VR estéreo (lado a lado) e tela única.
+
+Botões do painel:
+
+- **Reiniciar** – tira todos os eletrodos.
+- **Modo** – *Guiado* (mostra os alvos no corpo + resultado ao vivo), *Treino* (resultado ao vivo, como no original),
+  *Prova* (sem retorno até tocar em **Verificar**).
+- **Nível** – tolerância Fácil (×1,5) / Normal / Difícil (×0,6).
+- **Posição** – lado direito, lado esquerdo ou pés do paciente. Alguns pontos ficam escondidos atrás do corpo
+  conforme o lado (o punho esquerdo, V5 e V6 não aparecem do lado direito; o punho direito não aparece do esquerdo);
+  dos pés dá para alcançar os 10. O eletrodo na mão acompanha você na troca.
+
+## Regra de correção
+
+Cada eletrodo tem identidade (diferente do original, que só pintava de verde o local ocupado):
+
+1. está a até *tolerância* do **seu** alvo (punhos/tornozelos 5 cm; V1/V2 2 cm; V3–V6 2,5 cm; × nível); e
+2. o seu alvo é o mais próximo entre os 10.
+
+Resultados possíveis: **correto**, **errado** (com distância e direção de correção) ou **local de outro eletrodo**
+(ex.: V1 colocado onde vai o V2). O exame está completo quando os 10 estão corretos.
+O código está em `PlacementValidator`; os alvos e tolerâncias em `BodyModel`.
+
+## Estrutura
+
+```
+core/   Java puro (sem Android): corpo, alvos anatômicos, regras, controlador de interação, malhas, matrizes.
+        Testável no PC: ./gradlew :core:selfTest
+app/    Android: renderizador OpenGL ES 2.0 estéreo, giroscópio (HeadTracker), painel (HudPainter), Activity.
+docs/   Análise do projeto original e mapa de migração.
+```
+
+- O paciente e a maca são **gerados por código** (cápsulas e um cilindro elíptico): a mesma descrição desenha o corpo,
+  faz o raio do olhar achar a pele e calcula os alvos. Não usa os `.wrl`.
+- Eixos da cena (metros): x = esquerda do paciente, y = cima, z = em direção aos pés; topo da maca em y = 0.
+
+## Compilar
+
+Requisitos: Android Studio (ou JDK 17 + Android SDK 34). Abra a pasta no Android Studio ou:
+
+```
+./gradlew :app:assembleDebug        # gera app/build/outputs/apk/debug/app-debug.apk
+./gradlew :core:selfTest            # testes do núcleo (não precisa de Android)
+```
+
+Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor de rotação.
+
+## Estado atual e limitações
+
+- O **núcleo está testado** (1158 verificações: geometria, regras, malhas, painel, fluxo completo de olhar/toque).
+- O **app Android ainda não foi compilado nem executado num aparelho** (o ambiente onde foi escrito não tem Android SDK).
+  Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.
+  Falta: gerar o APK, testar num aparelho/emulador e ajustar conforto (altura dos olhos, tamanhos).
+- Sem correção de distorção das lentes: a imagem é lado a lado simples. Para óculos Cardboard com boa qualidade,
+  o próximo passo é integrar o SDK do Cardboard ou OpenXR.
+- Fora do escopo desta versão (existiam no original): aparelho de ECG, consultório, livro, avatares, EEG e EMG, fios.
+- Posições e tolerâncias seguem a descrição clássica das derivações num adulto genérico; é ferramenta de treino,
+  não referência clínica. Variações anatômicas (mama, biotipo) não são modeladas.

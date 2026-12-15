@@ -1,0 +1,103 @@
+package com.marcelnagm.biovrml.vr;
+
+import android.app.Activity;
+import android.opengl.GLSurfaceView;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Toast;
+
+import com.marcelnagm.biovrml.R;
+
+/**
+ * Tela única do app. Controles:
+ *  - Toque na tela (ou o botão do Cardboard / botão A de um controle) = pegar, posicionar, apertar botões do painel.
+ *  - Volume +: alterna entre VR estéreo (lado a lado) e tela única.
+ */
+public class MainActivity extends Activity {
+    private GLSurfaceView surface;
+    private HeadTracker tracker;
+    private VrRenderer renderer;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        tracker = new HeadTracker(this);
+        if (!tracker.isAvailable()) {
+            Toast.makeText(this, R.string.no_gyroscope, Toast.LENGTH_LONG).show();
+        }
+        renderer = new VrRenderer(tracker);
+
+        surface = new GLSurfaceView(this);
+        surface.setEGLContextClientVersion(2);
+        surface.setPreserveEGLContextOnPause(true);
+        surface.setRenderer(renderer);
+        surface.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    renderer.requestTap();
+                }
+                return true;
+            }
+        });
+        setContentView(surface);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        enterImmersive();
+        tracker.setDisplayRotation(getWindowManager().getDefaultDisplay().getRotation());
+        surface.onResume();
+        tracker.start();
+    }
+
+    @Override
+    protected void onPause() {
+        tracker.stop();
+        surface.onPause();
+        super.onPause();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            enterImmersive();
+        }
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_VOLUME_UP:
+                renderer.toggleStereo();
+                Toast.makeText(this, renderer.isStereo() ? R.string.mode_stereo : R.string.mode_mono,
+                        Toast.LENGTH_SHORT).show();
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                if (event.getRepeatCount() == 0) {
+                    renderer.requestTap();
+                }
+                return true;
+            default:
+                return super.onKeyDown(keyCode, event);
+        }
+    }
+
+    private void enterImmersive() {
+        surface.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+}

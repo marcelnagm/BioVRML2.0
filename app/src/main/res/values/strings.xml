@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BioVRML 2.0 – Eletrodos do ECG</string>
+    <string name="no_gyroscope">Este aparelho não tem giroscópio/sensor de rotação: o rastreamento da cabeça não vai funcionar.</string>
+    <string name="mode_stereo">VR estéreo (lado a lado)</string>
+    <string name="mode_mono">Tela única</string>
+</resources>

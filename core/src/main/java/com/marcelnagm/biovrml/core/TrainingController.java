@@ -1,0 +1,354 @@
+package com.marcelnagm.biovrml.core;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Lógica de interação (sem Android): olhar + tocar.
+ * Fluxo: olhar para um eletrodo na bandeja e tocar para pegá-lo; olhar para o paciente e tocar
+ * para posicionar; tocar no vazio devolve à bandeja. Tocar num eletrodo já colocado o pega de novo.
+ * Chamar update(raio) a cada quadro e depois, se houve toque, tap(). Não é thread-safe.
+ */
+public final class TrainingController {
+    private static final Locale PT = Locale.forLanguageTag("pt-BR");
+
+    /** Pontos de vista do examinador. */
+    public enum Station {
+        DIREITA("Lado direito", new Vec3(-0.70, 0.75, 0.25), new Vec3(1, 0, 0),
+                new Vec3(-0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(1.9, 0.95, 0.15), new Vec3(0, 0, 1)),
+        ESQUERDA("Lado esquerdo", new Vec3(0.70, 0.75, 0.25), new Vec3(-1, 0, 0),
+                new Vec3(0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(-1.9, 0.95, 0.15), new Vec3(0, 0, -1)),
+        PES("Pés", new Vec3(0, 0.75, 2.20), new Vec3(0, 0, -1),
+                new Vec3(0, -0.02, 1.80), new Vec3(1, 0, 0), new Vec3(0, 0.95, -1.40), new Vec3(1, 0, 0));
+
+        public final String label;
+        /** Posição dos olhos. */
+        public final Vec3 eye;
+        /** Direção horizontal para a qual o usuário olha ao chegar. */
+        public final Vec3 heading;
+        public final Vec3 trayCenter;
+        public final Vec3 trayAxis;
+        public final Vec3 hudCenter;
+        public final Vec3 hudRight;
+
+        Station(String label, Vec3 eye, Vec3 heading, Vec3 trayCenter, Vec3 trayAxis, Vec3 hudCenter, Vec3 hudRight) {
+            this.label = label;
+            this.eye = eye;
+            this.heading = heading;
+            this.trayCenter = trayCenter;
+            this.trayAxis = trayAxis;
+            this.hudCenter = hudCenter;
+            this.hudRight = hudRight;
+        }
+
+        public Station next() {
+            Station[] v = values();
+            return v[(ordinal() + 1) % v.length];
+        }
+    }
+
+    public static final double TRAY_LENGTH = 0.60;
+    public static final double HUD_WIDTH = 1.5, HUD_HEIGHT = 1.0;
+    private static final double PICK_RADIUS = 0.035;
+    private static final double MAX_BODY_DIST = 4.0;
+
+    private final BodyModel body;
+    private final ExamSession session;
+    private Station station = Station.DIREITA;
+    private boolean stationChanged;
+
+    private Lead held;
+    private Vec3 heldPos = Vec3.ZERO;
+    private Vec3 heldNormal = Vec3.UP;
+    private Lead hoverLead;
+    private HudButton hoverButton;
+    private BodyModel.SurfaceHit bodyHit;
+    private Vec3 focusPoint = Vec3.ZERO;
+    private Lead lastPlaced;
+
+    private boolean hudDirty = true;
+    private int lastSessionVersion = -1;
+    private Lead lastHoverLead;
+    private HudButton lastHoverButton;
+    private Lead lastHeld;
+
+    public TrainingController(BodyModel body) {
+        this.body = body;
+        this.session = new ExamSession(body);
+    }
+
+    public ExamSession session() {
+        return session;
+    }
+
+    public BodyModel body() {
+        return body;
+    }
+
+    public Station station() {
+        return station;
+    }
+
+    public Lead held() {
+        return held;
+    }
+
+    public Lead hoverLead() {
+        return hoverLead;
+    }
+
+    public HudButton hoverButton() {
+        return hoverButton;
+    }
+
+    /** Ponto sob o olhar (para desenhar a mira). */
+    public Vec3 focusPoint() {
+        return focusPoint;
+    }
+
+    public Panel hudPanel() {
+        return new Panel(station.hudCenter, station.hudRight, HUD_WIDTH, HUD_HEIGHT);
+    }
+
+    /** Posição do encaixe do eletrodo na bandeja. */
+    public Vec3 traySlot(Lead lead) {
+        int n = Lead.values().length;
+        double off = -TRAY_LENGTH / 2 + (lead.ordinal() + 0.5) * TRAY_LENGTH / n;
+        return station.trayCenter.add(station.trayAxis.scale(off));
+    }
+
+    /** Onde o eletrodo está agora: na mão, na pele ou na bandeja. */
+    public Placement electrode(Lead lead) {
+        if (lead == held) {
+            return new Placement(heldPos, heldNormal);
+        }
+        Placement p = session.placement(lead);
+        if (p != null) {
+            return p;
+        }
+        return new Placement(traySlot(lead), Vec3.UP);
+    }
+
+    public boolean isOnTray(Lead lead) {
+        return lead != held && !session.isPlaced(lead);
+    }
+
+    /** Verdadeiro uma vez após trocar de posição (o app reorienta a cabeça). */
+    public boolean consumeStationChange() {
+        boolean c = stationChanged;
+        stationChanged = false;
+        return c;
+    }
+
+    public boolean showTargets() {
+        return session.mode() == TrainingMode.GUIADO;
+    }
+
+    /** Resultados visíveis (ao vivo no Guiado/Treino; só após Verificar na Prova). */
+    public boolean resultsVisible() {
+        return session.mode() != TrainingMode.PROVA || session.isVerified();
+    }
+
+    public void update(Ray gaze) {
+        bodyHit = body.raycast(gaze, MAX_BODY_DIST);
+        double tBody = bodyHit == null ? Double.MAX_VALUE : bodyHit.t;
+
+        hoverButton = null;
+        double tHud = Double.MAX_VALUE;
+        Panel.Hit ph = hudPanel().intersect(gaze);
+        if (ph != null && ph.t < tBody) {
+            tHud = ph.t;
+            HudButton b = HudLayout.buttonAt(ph.u, ph.v);
+            if (b != null && isEnabled(b)) {
+                hoverButton = b;
+            }
+        }
+
+        hoverLead = null;
+        if (hoverButton == null && tHud == Double.MAX_VALUE) {
+            double best = PICK_RADIUS;
+            for (Lead l : Lead.values()) {
+                if (l == held) {
+                    continue;
+                }
+                Vec3 pos = electrode(l).position;
+                if (gaze.projection(pos) <= 0) {
+                    continue;
+                }
+                double d = gaze.distanceToPoint(pos);
+                if (d < best) {
+                    best = d;
+                    hoverLead = l;
+                }
+            }
+        }
+
+        if (tHud != Double.MAX_VALUE) {
+            focusPoint = gaze.at(tHud);
+        } else if (bodyHit != null) {
+            focusPoint = bodyHit.point;
+        } else {
+            focusPoint = gaze.at(2.0);
+        }
+
+        if (held != null) {
+            if (bodyHit != null) {
+                heldPos = bodyHit.point;
+                heldNormal = bodyHit.normal;
+            } else {
+                heldPos = gaze.at(0.55);
+                heldNormal = Vec3.UP;
+            }
+        }
+
+        if (session.version() != lastSessionVersion || hoverLead != lastHoverLead
+                || hoverButton != lastHoverButton || held != lastHeld) {
+            hudDirty = true;
+            lastSessionVersion = session.version();
+            lastHoverLead = hoverLead;
+            lastHoverButton = hoverButton;
+            lastHeld = held;
+        }
+    }
+
+    public boolean isEnabled(HudButton b) {
+        return b != HudButton.VERIFY || session.mode() == TrainingMode.PROVA;
+    }
+
+    /** Aplica o toque ao que está sob o olhar (usar logo após update). */
+    public void tap() {
+        if (hoverButton != null) {
+            press(hoverButton);
+            return;
+        }
+        if (held != null) {
+            if (bodyHit != null) {
+                session.place(held, bodyHit.point, bodyHit.normal);
+                lastPlaced = held;
+            }
+            // Sem corpo sob o olhar: o eletrodo volta para a bandeja.
+            held = null;
+            return;
+        }
+        if (hoverLead != null) {
+            held = hoverLead;
+            session.remove(held);
+            if (lastPlaced == held) {
+                lastPlaced = null;
+            }
+        }
+    }
+
+    private void press(HudButton b) {
+        switch (b) {
+            case RESET:
+                session.reset();
+                held = null;
+                lastPlaced = null;
+                break;
+            case MODE:
+                session.setMode(session.mode().next());
+                break;
+            case LEVEL:
+                session.setDifficulty(session.difficulty().next());
+                break;
+            case STATION:
+                station = station.next();
+                stationChanged = true;
+                hudDirty = true;
+                break;
+            case VERIFY:
+                session.verify();
+                break;
+            default:
+                break;
+        }
+    }
+
+    public boolean hudChanged() {
+        boolean d = hudDirty;
+        hudDirty = false;
+        return d;
+    }
+
+    public HudState hudState() {
+        HudState s = new HudState();
+        boolean show = resultsVisible();
+        List<LeadStatus> st = session.evaluate();
+        for (Lead l : Lead.values()) {
+            LeadStatus ls = st.get(l.ordinal());
+            String text;
+            int rgb;
+            if (l == held) {
+                text = "na mão";
+                rgb = HudState.BLUE;
+            } else if (ls.state == LeadStatus.State.NOT_PLACED) {
+                text = "—";
+                rgb = HudState.GRAY;
+            } else if (!show) {
+                text = "colocado";
+                rgb = HudState.BLUE;
+            } else if (ls.state == LeadStatus.State.CORRECT) {
+                text = "correto";
+                rgb = HudState.GREEN;
+            } else if (ls.state == LeadStatus.State.SWAPPED) {
+                text = "local de " + ls.swappedWith.shortName;
+                rgb = HudState.ORANGE;
+            } else {
+                text = String.format(PT, "errado (%.1f cm)", ls.distance * 100);
+                rgb = HudState.RED;
+            }
+            s.rows.add(new HudState.Row(l.fullLabel(), l.rgb, text, rgb));
+        }
+
+        s.buttonLabels[HudButton.RESET.ordinal()] = "Reiniciar";
+        s.buttonLabels[HudButton.MODE.ordinal()] = "Modo: " + session.mode().label;
+        s.buttonLabels[HudButton.LEVEL.ordinal()] = "Nível: " + session.difficulty().label;
+        s.buttonLabels[HudButton.STATION.ordinal()] = "Posição: " + station.label;
+        s.buttonLabels[HudButton.VERIFY.ordinal()] = "Verificar";
+        for (HudButton b : HudButton.values()) {
+            s.buttonEnabled[b.ordinal()] = isEnabled(b);
+        }
+        s.hover = hoverButton;
+        s.title = "Eletrodos do ECG — " + session.placedCount() + "/10 colocados";
+        buildMessage(s, show);
+        return s;
+    }
+
+    private void buildMessage(HudState s, boolean show) {
+        if (held != null) {
+            s.message = "Segurando " + held.fullLabel() + ". Olhe para o paciente e toque para posicionar.";
+            s.messageRgb = HudState.BLUE;
+            return;
+        }
+        if (show && session.isComplete()) {
+            s.message = "Parabéns! Os 10 eletrodos estão na posição correta.";
+            s.messageRgb = HudState.GREEN;
+            return;
+        }
+        if (show && lastPlaced != null && session.isPlaced(lastPlaced)) {
+            LeadStatus ls = session.status(lastPlaced);
+            if (ls.state != LeadStatus.State.CORRECT && ls.state != LeadStatus.State.NOT_PLACED) {
+                s.message = lastPlaced.shortName + ": " + ls.hint;
+                s.messageRgb = ls.state == LeadStatus.State.SWAPPED ? HudState.ORANGE : HudState.RED;
+                return;
+            }
+        }
+        if (hoverLead != null) {
+            s.message = "Toque para pegar " + hoverLead.fullLabel() + ".";
+            s.messageRgb = 0xFFFFFF;
+            return;
+        }
+        if (session.mode() == TrainingMode.PROVA && !show) {
+            s.message = session.placedCount() + "/10 colocados. Toque em Verificar para conferir.";
+            s.messageRgb = 0xFFFFFF;
+            return;
+        }
+        if (session.placedCount() == 0) {
+            s.message = "Olhe para um eletrodo na bandeja e toque para pegá-lo.";
+        } else {
+            s.message = "Continue: faltam " + (10 - session.placedCount()) + " eletrodos.";
+        }
+        s.messageRgb = 0xFFFFFF;
+    }
+}

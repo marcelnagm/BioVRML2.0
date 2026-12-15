@@ -1,0 +1,28 @@
+plugins {
+    id 'java-library'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+sourceSets {
+    test {
+        java.srcDirs = ['src/test/java']
+    }
+}
+
+// Autoteste sem dependências externas (classe com main). Roda junto com "gradlew check".
+tasks.register('selfTest', JavaExec) {
+    group = 'verification'
+    description = 'Roda o autoteste do núcleo (regras de validação, geometria, fluxo de interação).'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.marcelnagm.biovrml.core.CoreSelfTest'
+    jvmArgs '-Dfile.encoding=UTF-8'
+}
+check.dependsOn tasks.named('selfTest')
