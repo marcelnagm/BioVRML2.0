@@ -87,3 +87,13 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
 - Fora do escopo desta versão (existiam no original): aparelho de ECG, consultório, livro, avatares, EEG e EMG, fios.
 - Posições e tolerâncias seguem a descrição clássica das derivações num adulto genérico; é ferramenta de treino,
   não referência clínica. Variações anatômicas (mama, biotipo) não são modeladas.
+
+## APK pelo GitHub Actions
+
+O workflow `.github/workflows/android.yml` roda a cada push na `main`, em pull requests e manualmente
+(aba **Actions → Android APK → Run workflow**). Ele executa o autoteste do núcleo e gera o APK de debug.
+
+- **Baixar o APK:** abra a execução em *Actions* e baixe o artefato **BioVRML2.0-debug-apk** (fica 30 dias).
+- **Release:** ao enviar uma tag `v*` (ex.: `git tag v0.1.0 && git push origin v0.1.0`), o APK também é anexado a um Release.
+- O APK é de **debug** (assinado com a chave de debug), instalável direto no aparelho com "instalar de fontes desconhecidas".
+  Para publicar na Play Store seria preciso um APK/AAB de release assinado com uma chave sua.
