@@ -23,23 +23,38 @@ Cores dos eletrodos no padrão IEC 60601 (usado no Brasil).
 
 ## Como usar
 
-- **Olhar** é o cursor (a mira branca). **Tocar na tela** (ou o botão do Cardboard / botão A de um controle) é o clique.
+- **Olhar** é o cursor (a mira). **Toque curto na tela** (ou o botão do Cardboard / botão A de um controle) é o clique.
 - Olhe para um eletrodo na bandeja → toque (pega). Olhe para o paciente → toque (posiciona).
-  Tocar no vazio devolve o eletrodo à bandeja; tocar num eletrodo já colocado o pega de volta.
-- O **painel** (do lado oposto da maca) lista os 10 eletrodos com verde/vermelho, igual ao
-  "Painel de Verificação de Plugs" do original, e mostra a dica de correção
-  (ex.: "Mova cerca de 3 cm para a cabeça"). Os botões do painel também funcionam pelo olhar + toque.
+  Tocar no vazio (parede, teto) devolve o eletrodo à bandeja; tocar num eletrodo já colocado o pega de volta.
+- O **painel** lista os 10 eletrodos com verde/vermelho, igual ao "Painel de Verificação de Plugs" do original,
+  e mostra a dica de correção (ex.: "Mova cerca de 3 cm para a cabeça"). Os botões do painel funcionam pelo olhar + toque.
 - **Volume +** alterna entre VR estéreo (lado a lado) e tela única.
+
+### Andar pela sala
+
+A sala tem paredes, teto, uma porta (parede dos pés) e uma janela (parede à esquerda) para você se orientar.
+O celular só mede a rotação da cabeça, não a posição, então andar de verdade não é possível; por isso há três formas
+de se deslocar (todas bloqueadas por paredes e pela maca):
+
+- **Teleporte:** olhe para o chão (aparece um disco azul) e dê um **toque curto** para ir até lá.
+  Com um eletrodo na mão, você teleporta e continua segurando.
+- **Caminhar:** **segure a tela** (ou o botão A) para andar na direção do olhar, na horizontal; solte para parar.
+- **Controle Bluetooth:** o direcional analógico anda para frente/trás e de lado.
+- **Ir para** (botão do painel): atalho que leva ao próximo ponto de vista (lado direito → lateral esquerda → pés)
+  já olhando para o paciente.
+
+A bandeja de eletrodos e o painel ficam do lado da maca em que você está e se reposicionam quando você troca de lado;
+o painel gira para ficar sempre de frente para você e cresce com a distância. Dos pés dá para alcançar os 10 alvos;
+de um dos lados, alguns (V5/V6 e um dos punhos) ficam escondidos atrás do corpo, como na vida real.
 
 Botões do painel:
 
+- **Selecionar eletrodo** – habilita pegar e posicionar eletrodos.
 - **Reiniciar** – tira todos os eletrodos.
 - **Modo** – *Guiado* (mostra os alvos no corpo + resultado ao vivo), *Treino* (resultado ao vivo, como no original),
   *Prova* (sem retorno até tocar em **Verificar**).
 - **Nível** – tolerância Fácil (×1,5) / Normal / Difícil (×0,6).
-- **Posição** – lado direito, lado esquerdo ou pés do paciente. Alguns pontos ficam escondidos atrás do corpo
-  conforme o lado (o punho esquerdo, V5 e V6 não aparecem do lado direito; o punho direito não aparece do esquerdo);
-  dos pés dá para alcançar os 10. O eletrodo na mão acompanha você na troca.
+- **Ir para** – teleporta para o próximo ponto de vista predefinido.
 
 ## Regra de correção
 
@@ -63,7 +78,8 @@ docs/   Análise do projeto original e mapa de migração.
 
 - O paciente e a maca são **gerados por código** (cápsulas e um cilindro elíptico): a mesma descrição desenha o corpo,
   faz o raio do olhar achar a pele e calcula os alvos. Não usa os `.wrl`.
-- Eixos da cena (metros): x = esquerda do paciente, y = cima, z = em direção aos pés; topo da maca em y = 0.
+- Eixos da cena (metros): y = cima, z = em direção aos pés, topo da maca em y = 0; o modelo do paciente está **espelhado**
+  em x (a direita do paciente é +x). `BodyModel.patientLeftSign()` dá o sentido da esquerda do paciente.
 
 ## Compilar
 
@@ -78,9 +94,14 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
 
 ## Estado atual e limitações
 
-- O **núcleo está testado** (1158 verificações: geometria, regras, malhas, painel, fluxo completo de olhar/toque).
+- O **núcleo está testado** (1478 verificações: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
+  fluxo completo de olhar/toque).
 - O **app Android ainda não foi compilado nem executado num aparelho** (o ambiente onde foi escrito não tem Android SDK).
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.
+  Isso vale também para a locomoção (teleporte, caminhar segurando o toque, direcional): a lógica está no núcleo e testada;
+  a sensação de conforto ao andar em VR ainda precisa ser avaliada num aparelho.
+- Os rótulos das estações ("Lado direito" / "Lateral esquerda") seguem a posição na cena; com o paciente espelhado,
+  podem não coincidir com o lado anatômico do paciente.
   Falta: gerar o APK, testar num aparelho/emulador e ajustar conforto (altura dos olhos, tamanhos).
 - Sem correção de distorção das lentes: a imagem é lado a lado simples. Para óculos Cardboard com boa qualidade,
   o próximo passo é integrar o SDK do Cardboard ou OpenXR.

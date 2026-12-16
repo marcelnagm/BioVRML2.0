@@ -14,6 +14,7 @@ import com.marcelnagm.biovrml.core.Meshes;
 import com.marcelnagm.biovrml.core.Panel;
 import com.marcelnagm.biovrml.core.Placement;
 import com.marcelnagm.biovrml.core.Ray;
+import com.marcelnagm.biovrml.core.Room;
 import com.marcelnagm.biovrml.core.TrainingController;
 import com.marcelnagm.biovrml.core.Vec3;
 
@@ -78,8 +79,18 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private final List<Item> staticItems = new ArrayList<>();
     private final float[] mvpScratch = new float[16];
 
+    /** Toque mais longo que isto vira "andar" em vez de "clicar". */
+    private static final long HOLD_TO_WALK_NS = 350_000_000L;
+    private static final double WALK_SPEED = 1.3;    // m/s, segurando a tela
+    private static final double STICK_SPEED = 1.6;   // m/s, direcional do controle
+    private static final float STICK_DEADZONE = 0.2f;
+
     private volatile boolean tapPending;
     private volatile boolean stereo = true;
+    private volatile boolean touching;
+    private volatile long touchDownNs;
+    private volatile float stickX, stickY;
+    private long lastFrameNs;
 
     private int solidProg, aPos, aNormal, uMvp, uNormalMat, uColor, uLight;
     private int texProg, tPos, tUv, tMvp, tTex, tTint, tUvRect;
@@ -95,8 +106,27 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         this.hudPainter = new HudPainter(fontScale);
     }
 
-    void requestTap() {
-        tapPending = true;
+    /** Dedo (ou botão do Cardboard/controle) desceu. */
+    void onTouchDown() {
+        touchDownNs = System.nanoTime();
+        touching = true;
+    }
+
+    /** Dedo subiu: toque curto = clique; toque longo já foi usado para andar. */
+    void onTouchUp() {
+        if (!touching) {
+            return;
+        }
+        touching = false;
+        if (System.nanoTime() - touchDownNs < HOLD_TO_WALK_NS) {
+            tapPending = true;
+        }
+    }
+
+    /** Direcional analógico do controle (-1..1; Y negativo = para frente). */
+    void setStick(float x, float y) {
+        stickX = x;
+        stickY = y;
     }
 
     void toggleStereo() {
@@ -171,8 +201,23 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         staticItems.clear();
         final int skin = 0xD9A58A;
 
-        // Piso, maca e pernas da maca (topo da maca em y = 0).
-        staticItems.add(boxItem(new Vec3(0, -0.86, 0.5), new Vec3(7, 0.02, 8), 0x4B5560));
+        // Sala: piso, teto e quatro paredes (lajes finas por fora dos limites, com a face de dentro voltada
+        // para o examinador, já que as faces de trás não são desenhadas).
+        final double t = 0.10;
+        double cx = (Room.MIN_X + Room.MAX_X) / 2, cz = (Room.MIN_Z + Room.MAX_Z) / 2;
+        double w = Room.MAX_X - Room.MIN_X, d = Room.MAX_Z - Room.MIN_Z;
+        double h = Room.CEILING_Y - Room.FLOOR_Y, cy = (Room.CEILING_Y + Room.FLOOR_Y) / 2;
+        staticItems.add(boxItem(new Vec3(cx, Room.FLOOR_Y - 0.01, cz), new Vec3(w + 2 * t, 0.02, d + 2 * t), 0x8D99A3));
+        staticItems.add(boxItem(new Vec3(cx, Room.CEILING_Y + t / 2, cz), new Vec3(w + 2 * t, t, d + 2 * t), 0xECEFF1));
+        staticItems.add(boxItem(new Vec3(Room.MIN_X - t / 2, cy, cz), new Vec3(t, h, d + 2 * t), 0xCFD8DC));
+        staticItems.add(boxItem(new Vec3(Room.MAX_X + t / 2, cy, cz), new Vec3(t, h, d + 2 * t), 0xCFD8DC));
+        staticItems.add(boxItem(new Vec3(cx, cy, Room.MIN_Z - t / 2), new Vec3(w, h, t), 0xB0BEC5));
+        staticItems.add(boxItem(new Vec3(cx, cy, Room.MAX_Z + t / 2), new Vec3(w, h, t), 0xB0BEC5));
+        // Referências para se orientar ao andar: uma porta na parede dos pés e uma janela na parede esquerda.
+        staticItems.add(boxItem(new Vec3(1.5, Room.FLOOR_Y + 1.0, Room.MAX_Z - 0.02), new Vec3(0.90, 2.0, 0.04), 0x8D6E63));
+        staticItems.add(boxItem(new Vec3(Room.MIN_X + 0.02, 0.9, 1.5), new Vec3(0.04, 1.0, 1.4), 0xBBDEFB));
+
+        // Maca e pernas da maca (topo da maca em y = 0).
         staticItems.add(boxItem(new Vec3(0, -0.03, 0.55), new Vec3(0.80, 0.06, 2.00), 0xEFF3F6));
         double[] lx = {-0.33, 0.33};
         double[] lz = {-0.35, 1.45};
@@ -222,8 +267,13 @@ final class VrRenderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onDrawFrame(GL10 gl) {
+        long now = System.nanoTime();
+        double dt = lastFrameNs == 0 ? 0 : Math.min(0.1, (now - lastFrameNs) / 1e9);
+        lastFrameNs = now;
+
         tracker.getAxes(axes);
-        Vec3 eye = controller.station().eye;
+        applyLocomotion(dt, now);
+        Vec3 eye = controller.eye();
         Ray gaze = new Ray(eye, axes[2].scale(-1));
         controller.update(gaze);
 
@@ -232,10 +282,13 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             controller.tap();
         }
         if (controller.consumeStationChange()) {
+            // Botão "Ir para": já chega olhando para o paciente.
             Vec3 h = controller.station().heading;
             tracker.recenter(h.x, h.z);
             tracker.getAxes(axes);
-            eye = controller.station().eye;
+        }
+        if (controller.eye() != eye) {   // teleporte ou atalho moveram o examinador
+            eye = controller.eye();
             gaze = new Ray(eye, axes[2].scale(-1));
             controller.update(gaze);
         }
@@ -268,6 +321,27 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         }
     }
 
+    /**
+     * Segurar a tela anda na direção do olhar (projetada no piso); o direcional do controle anda para
+     * frente/trás e de lado em relação ao olhar. Quem barra é o núcleo (paredes e maca).
+     */
+    private void applyLocomotion(double dt, long now) {
+        double speedForward = 0, speedSide = 0;
+        if (touching && now - touchDownNs >= HOLD_TO_WALK_NS) {
+            speedForward = WALK_SPEED;
+        }
+        float sx = Math.abs(stickX) < STICK_DEADZONE ? 0 : stickX;
+        float sy = Math.abs(stickY) < STICK_DEADZONE ? 0 : stickY;
+        if (sx != 0 || sy != 0) {
+            speedForward += -sy * STICK_SPEED;
+            speedSide += sx * STICK_SPEED;
+        }
+        if (dt <= 0 || (speedForward == 0 && speedSide == 0)) {
+            return;
+        }
+        controller.walkRelativeToGaze(axes[2].scale(-1), speedForward * dt, speedSide * dt);
+    }
+
     private void drawScene(Ray gaze, Vec3 right, Vec3 up, Vec3 back) {
         TrainingController.Station st = controller.station();
 
@@ -297,6 +371,15 @@ final class VrRenderer implements GLSurfaceView.Renderer {
                 Vec3[] a = Mat4.segmentAxes(t.sub(n.scale(0.001)), t.add(n.scale(0.003)), r, r);
                 drawMesh(cylinder, t, a[0], a[1], a[2], l.rgb, 0.50f);
             }
+        }
+        if (controller.hoverFloor()) {
+            // Destino do teleporte: disco azul no piso com um ponto branco no centro.
+            Vec3 fp = controller.floorPoint();
+            Vec3 base = new Vec3(fp.x, Room.FLOOR_Y + 0.003, fp.z);
+            Vec3[] ring = Mat4.segmentAxes(base, base.add(new Vec3(0, 0.010, 0)), 0.30, 0.30);
+            drawMesh(cylinder, base, ring[0], ring[1], ring[2], 0x40C4FF, 0.55f);
+            Vec3[] dot = Mat4.segmentAxes(base, base.add(new Vec3(0, 0.015, 0)), 0.10, 0.10);
+            drawMesh(cylinder, base, dot[0], dot[1], dot[2], 0xFFFFFF, 0.85f);
         }
         Lead hover = controller.hoverLead();
         if (hover != null) {
@@ -333,7 +416,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         Vec3 focus = controller.focusPoint();
         double dist = Math.max(0.3, Math.min(3.0, focus.distance(gaze.origin)));
         Vec3 reticlePos = gaze.origin.add(gaze.dir.scale(dist - 0.01));
-        boolean active = controller.hoverLead() != null || controller.hoverButton() != null;
+        boolean active = controller.hoverLead() != null || controller.hoverButton() != null || controller.hoverFloor();
         float k = 1f;
         drawBillboard(LabelAtlas.uvRect(LabelAtlas.RETICLE), reticlePos, 0.200 * dist * (active ? 1.25 : 1.0),
                 right, up, back, k);
@@ -348,7 +431,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
 
     private void drawTray(TrainingController.Station st) {
         boolean alongZ = Math.abs(st.trayAxis.z) > 0.5;
-        double len = TrainingController.TRAY_LENGTH + 0.08, wid = 0.22;
+        double len = TrainingController.TRAY_LENGTH + 0.08, wid = TrainingController.TRAY_WIDTH;
         Vec3 size = alongZ ? new Vec3(wid, 0.02, len) : new Vec3(len, 0.02, wid);
         Vec3 c = new Vec3(st.trayCenter.x, st.trayCenter.y - 0.01, st.trayCenter.z);
         drawMesh(box, c, new Vec3(size.x, 0, 0), new Vec3(0, size.y, 0), new Vec3(0, 0, size.z), 0xB0BEC5, 1f);

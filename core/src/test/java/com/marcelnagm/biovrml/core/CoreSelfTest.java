@@ -22,6 +22,9 @@ public final class CoreSelfTest {
         panelAndHud();
         matrices();
         controllerFullFlow();
+        hintDirections();
+        roomAndLocomotion();
+        controllerLocomotion();
         System.out.println(checks + " verificações, " + failures + " falhas");
         if (failures > 0) {
             System.exit(1);
@@ -293,6 +296,215 @@ public final class CoreSelfTest {
         // Reiniciar
         pressButton(c, HudButton.RESET);
         check(c.session().placedCount() == 0, "Reiniciar limpa tudo");
+    }
+
+    /** A dica "para a direita/esquerda do paciente" tem de valer qualquer que seja o sentido de x do modelo. */
+    private static void hintDirections() {
+        BodyModel b = BodyModel.adultSupine();
+        ExamSession s = new ExamSession(b);
+        double left = BodyModel.patientLeftSign();
+        Vec3 t = b.target(Lead.V1);
+
+        // Eletrodo 3 cm para a ESQUERDA do paciente => mandar mover para a DIREITA do paciente
+        s.place(Lead.V1, new Vec3(t.x + left * 0.03, t.y, t.z), Vec3.UP);
+        String h = s.status(Lead.V1).hint;
+        check(s.status(Lead.V1).state == LeadStatus.State.INCORRECT, "V1 3 cm lateral é incorreto");
+        check(h.contains("direita do paciente") && !h.contains("esquerda do paciente"),
+                "eletrodo à esquerda => mover para a direita: " + h);
+
+        // Eletrodo 3 cm para a DIREITA do paciente => mandar mover para a ESQUERDA do paciente
+        s.place(Lead.V1, new Vec3(t.x - left * 0.03, t.y, t.z), Vec3.UP);
+        h = s.status(Lead.V1).hint;
+        check(h.contains("esquerda do paciente") && !h.contains("direita do paciente"),
+                "eletrodo à direita => mover para a esquerda: " + h);
+        check(Math.abs(left) == 1.0, "patientLeftSign é ±1");
+        // Coerência com a anatomia: V2 (borda esternal esquerda) fica do lado "esquerdo" do esterno
+        check((b.target(Lead.V2).x - b.target(Lead.V1).x) * left > 0, "V2 está à esquerda de V1");
+        check(b.target(Lead.LA).x * left > 0 && b.target(Lead.RA).x * left < 0, "punho esquerdo do lado esquerdo");
+    }
+
+    private static void roomAndLocomotion() {
+        check(Room.isWalkable(-0.70, 0.25) && Room.isWalkable(1.05, 0.25) && Room.isWalkable(0, 2.2),
+                "pontos de vista predefinidos são livres");
+        check(!Room.isWalkable(0, 0.5), "sobre a maca é bloqueado");
+        check(!Room.isWalkable(0.5, 0.5), "colado na maca é bloqueado");
+        check(!Room.isWalkable(10, 0) && !Room.isWalkable(0, -2.9) && !Room.isWalkable(-2.8, 0), "fora e perto da parede é bloqueado");
+
+        // Andar contra a maca desliza ao longo dela (x bloqueado, z livre)
+        Vec3 p = new Vec3(-0.70, 0.75, 0.25);
+        Vec3 q = Room.slide(p, 0.30, 0.30);
+        check(q.x == p.x && Math.abs(q.z - 0.55) < 1e-9 && q.y == p.y, "desliza ao longo da maca: " + q);
+
+        // Empurrar 200 passos contra a maca e contra a parede nunca entra no bloqueio
+        Vec3 e = p;
+        for (int i = 0; i < 200; i++) {
+            e = Room.slide(e, 0.05, 0);
+            check(Room.isWalkable(e.x, e.z), "passo contra a maca continua livre " + e);
+        }
+        check(e.x < -0.67, "não atravessou a maca: x=" + e.x);
+        e = new Vec3(2.0, 0.75, 0.0);
+        for (int i = 0; i < 100; i++) {
+            e = Room.slide(e, 0.05, 0);
+        }
+        check(e.x <= Room.MAX_X - Room.WALL_MARGIN + 1e-9, "não atravessou a parede: x=" + e.x);
+
+        // Contornar a maca pela cabeceira: sempre livre, chega do outro lado
+        e = p;
+        for (int i = 0; i < 24; i++) {
+            e = Room.slide(e, 0, -0.05);   // até z = -0.95
+        }
+        for (int i = 0; i < 36; i++) {
+            e = Room.slide(e, 0.05, 0);    // até x = 1.10
+        }
+        for (int i = 0; i < 24; i++) {
+            e = Room.slide(e, 0, 0.05);    // de volta a z = 0.25
+        }
+        check(Math.abs(e.x - 1.10) < 1e-6 && Math.abs(e.z - 0.25) < 1e-6, "contornou a maca pela cabeceira: " + e);
+
+        // Alvo do olhar no piso
+        Vec3 eye = new Vec3(-0.70, Room.EYE_Y, 0.25);
+        Vec3 want = new Vec3(-1.5, Room.FLOOR_Y, 0.25);
+        Vec3 got = Room.floorTarget(new Ray(eye, want.sub(eye)));
+        check(got != null && got.distance(want) < 1e-6, "olhar para o piso livre dá o ponto: " + got);
+        check(Room.floorTarget(new Ray(eye, Vec3.UP)) == null, "olhar para cima não tem alvo no piso");
+        check(Room.floorTarget(new Ray(eye, new Vec3(1, 0, 0))) == null, "olhar na horizontal não tem alvo no piso");
+        Vec3 underTable = new Vec3(0.0, Room.FLOOR_Y, 0.5);
+        check(Room.floorTarget(new Ray(eye, underTable.sub(eye))) == null, "piso sob a maca é escondido pela maca");
+        Vec3 outside = new Vec3(-3.4, Room.FLOOR_Y, 0.25);
+        check(Room.floorTarget(new Ray(eye, outside.sub(eye))) == null, "fora da sala não é alvo");
+        Vec3 nearWall = new Vec3(-2.9, Room.FLOOR_Y, 0.25);
+        check(Room.floorTarget(new Ray(eye, nearWall.sub(eye))) == null, "rente à parede não é alvo");
+    }
+
+    private static void controllerLocomotion() {
+        BodyModel body = BodyModel.adultSupine();
+        TrainingController c = new TrainingController(body);
+
+        // Tocar no piso teleporta; tocar na maca/corpo não
+        Vec3 dest = new Vec3(-1.6, Room.FLOOR_Y, 1.0);
+        c.update(new Ray(c.eye(), dest.sub(c.eye())));
+        check(c.hoverFloor() && c.floorPoint().distance(dest) < 1e-6, "olhar para o piso mostra o destino");
+        check(c.hudState().message.contains("andar"), "mensagem ensina a andar: " + c.hudState().message);
+        c.tap();
+        check(Math.abs(c.eye().x + 1.6) < 1e-9 && Math.abs(c.eye().z - 1.0) < 1e-9
+                && c.eye().y == Room.EYE_Y, "toque no piso teleporta mantendo a altura dos olhos: " + c.eye());
+
+        // Não há teleporte quando o olhar está no corpo
+        Vec3 chest = body.target(Lead.V4);
+        c.update(new Ray(c.eye(), chest.sub(c.eye())));
+        check(!c.hoverFloor(), "olhar para o paciente não é alvo de teleporte");
+
+        // Caminhar
+        Vec3 before = c.eye();
+        c.walk(0.3, 0);
+        check(c.eye().x > before.x + 0.29, "walk move o examinador");
+        for (int i = 0; i < 100; i++) {
+            c.walk(0.1, 0);   // empurra contra a maca
+        }
+        check(Room.isWalkable(c.eye().x, c.eye().z), "caminhar nunca entra na maca: " + c.eye());
+
+        // Caminhar em relação ao olhar: frente, trás, lado direito e esquerdo, e olhar vertical
+        TrainingController w = new TrainingController(BodyModel.adultSupine());
+        w.teleportTo(new Vec3(-2.0, Room.FLOOR_Y, 3.0));
+        Vec3 w0 = w.eye();
+        w.walkRelativeToGaze(new Vec3(1, 0, 0), 0.5, 0);           // olhando +x, para frente
+        check(Math.abs(w.eye().x - (w0.x + 0.5)) < 1e-9 && Math.abs(w.eye().z - w0.z) < 1e-9, "frente com olhar +x");
+        w.walkRelativeToGaze(new Vec3(1, 0, 0), -0.5, 0);          // para trás
+        check(Math.abs(w.eye().x - w0.x) < 1e-9, "trás desfaz a frente");
+        w.walkRelativeToGaze(new Vec3(1, 0, 0), 0, 0.5);           // lado direito de quem olha +x é +z
+        check(Math.abs(w.eye().z - (w0.z + 0.5)) < 1e-9 && Math.abs(w.eye().x - w0.x) < 1e-9, "direita de quem olha +x é +z");
+        w.walkRelativeToGaze(new Vec3(0, 0, -1), 0, 0.5);          // olhando -z, a direita é +x
+        check(Math.abs(w.eye().x - (w0.x + 0.5)) < 1e-9, "direita de quem olha -z é +x");
+        w.walkRelativeToGaze(new Vec3(0, 0, -1), 0.4, 0);          // olhando -z, frente diminui z
+        check(Math.abs(w.eye().z - (w0.z + 0.5 - 0.4)) < 1e-9, "frente com olhar -z");
+        // inclinação: olhando para frente e para baixo ainda anda na horizontal, com a mesma distância
+        Vec3 w1 = w.eye();
+        w.walkRelativeToGaze(new Vec3(1, -1, 0), 0.3, 0);
+        check(Math.abs(w.eye().x - (w1.x + 0.3)) < 1e-9 && w.eye().y == w1.y, "olhar inclinado anda na horizontal, sem mudar a altura");
+        Vec3 w2 = w.eye();
+        w.walkRelativeToGaze(new Vec3(0.05, -1, 0.05), 1.0, 0);    // quase reto para baixo
+        check(w.eye() == w2, "olhando reto para baixo não anda");
+        w.walkRelativeToGaze(new Vec3(0, 1, 0), 1.0, 0);
+        check(w.eye() == w2, "olhando reto para cima não anda");
+        // empurrar contra a maca olhando para ela
+        w.teleportTo(new Vec3(-1.5, Room.FLOOR_Y, 0.5));
+        for (int i = 0; i < 100; i++) {
+            w.walkRelativeToGaze(new Vec3(1, -0.2, 0), 0.05, 0);
+        }
+        check(Math.abs(w.eye().x + 0.68) < 0.06 && Room.isWalkable(w.eye().x, w.eye().z), "andar para a maca para na borda: " + w.eye());
+
+        // Âncora de bandeja e painel acompanha o lado (com histerese no eixo)
+        c.teleportTo(new Vec3(-1.6, Room.FLOOR_Y, 1.0));
+        check(c.station() == TrainingController.Station.DIREITA, "do lado x<0 => âncora DIREITA");
+        c.teleportTo(new Vec3(1.6, Room.FLOOR_Y, 1.0));
+        check(c.station() == TrainingController.Station.ESQUERDA, "do lado x>0 => âncora ESQUERDA");
+        c.teleportTo(new Vec3(0.0, Room.FLOOR_Y, -1.5));
+        check(c.station() == TrainingController.Station.ESQUERDA, "na cabeceira mantém a âncora (histerese)");
+        c.teleportTo(new Vec3(0.0, Room.FLOOR_Y, 3.0));
+        check(c.station() == TrainingController.Station.PES, "nos pés => âncora PES");
+        check(!c.teleportTo(new Vec3(0, Room.FLOOR_Y, 0.5)), "não teleporta para cima da maca");
+        check(!c.teleportTo(new Vec3(9, Room.FLOOR_Y, 0)), "não teleporta para fora da sala");
+
+        // O painel fica de frente para o examinador e dá para apertar seus botões de qualquer ponto da sala
+        double[][] spots = {{-1.6, 1.0}, {2.0, -1.5}, {1.5, 3.0}, {0, 3.5}, {-2.5, 3.5}, {2.5, -2.5}, {-0.9, -2.2}, {0.9, 1.0}};
+        for (double[] s : spots) {
+            Vec3 floor = new Vec3(s[0], Room.FLOOR_Y, s[1]);
+            if (!c.teleportTo(floor)) {
+                check(false, "ponto de teste deveria ser livre: " + s[0] + "," + s[1]);
+                continue;
+            }
+            Panel p = c.hudPanel();
+            check(p.normal.dot(c.eye().sub(p.center)) > 0, "painel voltado para o examinador em " + s[0] + "," + s[1]);
+            check(Math.abs(p.normal.y) < 1e-9, "painel permanece vertical");
+            for (HudButton hb : new HudButton[]{HudButton.RESET, HudButton.SELECT, HudButton.SELECT}) {
+                pressButton(c, hb);
+            }
+            double dist = p.center.sub(c.eye()).length();
+            check(p.width >= TrainingController.HUD_WIDTH - 1e-9, "painel nunca encolhe abaixo do tamanho base");
+            if (dist > 2.6 + 1e-6) {
+                check(p.width > TrainingController.HUD_WIDTH, "painel cresce com a distância (" + dist + ")");
+            }
+        }
+
+        // Tocar no piso com um eletrodo na mão teleporta e mantém o eletrodo
+        BodyModel body2 = BodyModel.adultSupine();
+        TrainingController d = new TrainingController(body2);
+        pressButton(d, HudButton.SELECT);
+        check(d.electrodeSelectionEnabled(), "seleção habilitada");
+        Vec3 eye = d.eye();
+        d.update(new Ray(eye, d.traySlot(Lead.LA).sub(eye)));
+        check(d.hoverLead() == Lead.LA && !d.hoverFloor(), "olhar para o eletrodo na bandeja não é alvo de piso");
+        d.tap();
+        check(d.held() == Lead.LA, "pegou o eletrodo");
+        Vec3 spot = new Vec3(-1.4, Room.FLOOR_Y, 0.9);
+        d.update(new Ray(d.eye(), spot.sub(d.eye())));
+        check(d.hoverFloor(), "com o eletrodo na mão o piso continua sendo alvo");
+        check(d.hudState().message.contains("continua segurando"), "mensagem informa que segue segurando: " + d.hudState().message);
+        d.tap();
+        check(d.held() == Lead.LA && Math.abs(d.eye().x + 1.4) < 1e-9, "teleportou segurando o eletrodo");
+        // Soltar no vazio ainda devolve à bandeja
+        d.update(new Ray(d.eye(), Vec3.UP));
+        d.tap();
+        check(d.held() == null && d.isOnTray(Lead.LA), "tocar no vazio devolve o eletrodo à bandeja");
+
+        // A bandeja esconde o piso atrás dela: errar a mira entre os eletrodos não teleporta
+        TrainingController e = new TrainingController(BodyModel.adultSupine());
+        pressButton(e, HudButton.SELECT);
+        TrainingController.Station st = e.station();
+        Vec3 perp = Vec3.UP.cross(st.trayAxis);
+        Vec3 edge = st.trayCenter.add(perp.scale(0.09));
+        e.update(new Ray(e.eye(), edge.sub(e.eye())));
+        check(e.hoverLead() == null && !e.hoverFloor(), "borda da bandeja não teleporta nem pega eletrodo");
+        Vec3 beforeEye = e.eye();
+        e.tap();
+        check(e.eye() == beforeEye, "tocar na bandeja não move o examinador");
+
+        // Atalho "Ir para": leva o examinador ao ponto de vista predefinido
+        TrainingController f = new TrainingController(BodyModel.adultSupine());
+        f.teleportTo(new Vec3(-2.0, Room.FLOOR_Y, 2.5));
+        pressButton(f, HudButton.STATION);
+        check(f.consumeStationChange(), "atalho sinaliza para reorientar a cabeça");
+        check(f.eye() == f.station().eye, "atalho leva aos olhos do ponto de vista");
     }
 
     /** Todo alvo escondido atrás do corpo num ponto de vista precisa aparecer em outro. */

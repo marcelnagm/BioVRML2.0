@@ -3,6 +3,7 @@ package com.marcelnagm.biovrml.vr;
 import android.app.Activity;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -13,7 +14,9 @@ import com.marcelnagm.biovrml.R;
 
 /**
  * Tela única do app. Controles:
- *  - Toque na tela (ou o botão do Cardboard / botão A de um controle) = pegar, posicionar, apertar botões do painel.
+ *  - Toque curto na tela (ou o botão do Cardboard / botão A de um controle) = pegar, posicionar, apertar botões do
+ *    painel e, olhando para o chão, ir até o ponto marcado.
+ *  - Segurar a tela (ou o botão A) = andar na direção do olhar. O direcional analógico de um controle também anda.
  *  - Volume +: alterna entre VR estéreo (lado a lado) e tela única.
  */
 public class MainActivity extends Activity {
@@ -39,8 +42,16 @@ public class MainActivity extends Activity {
         surface.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent e) {
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    renderer.requestTap();
+                switch (e.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        renderer.onTouchDown();
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        renderer.onTouchUp();
+                        break;
+                    default:
+                        break;
                 }
                 return true;
             }
@@ -84,12 +95,36 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
                 if (event.getRepeatCount() == 0) {
-                    renderer.requestTap();
+                    renderer.onTouchDown();
                 }
                 return true;
             default:
                 return super.onKeyDown(keyCode, event);
         }
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                renderer.onTouchUp();
+                return true;
+            default:
+                return super.onKeyUp(keyCode, event);
+        }
+    }
+
+    /** Direcional analógico de um controle Bluetooth: anda pela sala. */
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        if ((event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                && event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+            renderer.setStick(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y));
+            return true;
+        }
+        return super.onGenericMotionEvent(event);
     }
 
     private void enterImmersive() {

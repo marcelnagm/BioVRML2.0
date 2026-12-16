@@ -49,13 +49,21 @@ public final class TrainingController {
 
     public static final double TRAY_LENGTH = 0.60;
     public static final double HUD_WIDTH = 2.775, HUD_HEIGHT = 1.80;
+    /** Distância (m) até o painel para a qual HUD_WIDTH x HUD_HEIGHT foi dimensionado. */
+    private static final double REFERENCE_HUD_DISTANCE = 2.6;
     private static final double PICK_RADIUS = 0.035;
     private static final double MAX_BODY_DIST = 4.0;
 
     private final BodyModel body;
     private final ExamSession session;
+    /** Âncora da bandeja e do painel; escolhida pelo lado da maca em que o examinador está. */
     private Station station = Station.DIREITA;
     private boolean stationChanged;
+    /** Posição dos olhos: livre pela sala (caminhar/teleporte) ou levada a um ponto de vista pelo botão. */
+    private Vec3 eye = Station.DIREITA.eye;
+    private Vec3 floorPoint;
+    private boolean hoverFloor;
+    private boolean lastHoverFloor;
 
     private Lead held;
     private Vec3 heldPos = Vec3.ZERO;
@@ -111,8 +119,84 @@ public final class TrainingController {
         return focusPoint;
     }
 
+    /** Posição atual dos olhos do examinador. */
+    public Vec3 eye() {
+        return eye;
+    }
+
+    /** O olhar está sobre um ponto do piso onde dá para ir (tocar teleporta). */
+    public boolean hoverFloor() {
+        return hoverFloor;
+    }
+
+    /** Destino do teleporte quando {@link #hoverFloor()}. */
+    public Vec3 floorPoint() {
+        return floorPoint;
+    }
+
+    /**
+     * O painel fica fixo no mundo (na parede oposta ao lado do examinador), mas gira em torno do eixo
+     * vertical para ficar sempre de frente para ele, e cresce com a distância para continuar legível.
+     */
     public Panel hudPanel() {
-        return new Panel(station.hudCenter, station.hudRight, HUD_WIDTH, HUD_HEIGHT);
+        Vec3 c = station.hudCenter;
+        double dx = c.x - eye.x, dz = c.z - eye.z;
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        Vec3 right = dist < 1e-3 ? station.hudRight : new Vec3(dx, 0, dz).normalized().cross(Vec3.UP);
+        double scale = Math.max(1.0, dist / REFERENCE_HUD_DISTANCE);
+        return new Panel(c, right, HUD_WIDTH * scale, HUD_HEIGHT * scale);
+    }
+
+    /** Anda (dx, dz) metros deslizando em paredes e na maca. */
+    public void walk(double dx, double dz) {
+        Vec3 n = Room.slide(eye, dx, dz);
+        if (n != eye) {
+            eye = n;
+            refreshAnchor();
+        }
+    }
+
+    /**
+     * Anda "forward" metros na direção horizontal do olhar e "side" metros para a direita dele
+     * (negativos = para trás / para a esquerda). Olhando quase reto para cima ou para baixo não há
+     * direção no piso e não anda.
+     */
+    public void walkRelativeToGaze(Vec3 gazeDir, double forward, double side) {
+        Vec3 g = gazeDir.normalized();
+        double len = Math.sqrt(g.x * g.x + g.z * g.z);
+        if (len < 0.25) {
+            return;
+        }
+        double fx = g.x / len, fz = g.z / len;
+        // direita = frente x cima = (-fz, fx)
+        walk(fx * forward - fz * side, fz * forward + fx * side);
+    }
+
+    /** Vai para um ponto do piso (se livre), com os olhos na altura de uma pessoa em pé. */
+    public boolean teleportTo(Vec3 floor) {
+        if (floor == null || !Room.isWalkable(floor.x, floor.z)) {
+            return false;
+        }
+        eye = new Vec3(floor.x, Room.EYE_Y, floor.z);
+        refreshAnchor();
+        hudDirty = true;
+        return true;
+    }
+
+    /** Bandeja e painel ficam do lado da maca em que o examinador está (com histerese perto do eixo). */
+    private void refreshAnchor() {
+        Station s = station;
+        if (eye.z > 1.80) {
+            s = Station.PES;
+        } else if (eye.x <= -0.15) {
+            s = Station.DIREITA;
+        } else if (eye.x >= 0.15) {
+            s = Station.ESQUERDA;
+        }
+        if (s != station) {
+            station = s;
+            hudDirty = true;
+        }
     }
 
     /** Posição do encaixe do eletrodo na bandeja. */
@@ -188,7 +272,20 @@ public final class TrainingController {
             }
         }
 
-        if (tHud != Double.MAX_VALUE) {
+        // Chão: só vale se nada mais (corpo, painel, eletrodo) estiver sob o olhar mais perto.
+        floorPoint = null;
+        hoverFloor = false;
+        if (hoverButton == null && hoverLead == null && !crossesTray(gaze)) {
+            Vec3 f = Room.floorTarget(gaze);
+            if (f != null && gaze.projection(f) < Math.min(tBody, tHud)) {
+                floorPoint = f;
+                hoverFloor = true;
+            }
+        }
+
+        if (hoverFloor) {
+            focusPoint = floorPoint;
+        } else if (tHud != Double.MAX_VALUE) {
             focusPoint = gaze.at(tHud);
         } else if (bodyHit != null) {
             focusPoint = bodyHit.point;
@@ -207,13 +304,31 @@ public final class TrainingController {
         }
 
         if (session.version() != lastSessionVersion || hoverLead != lastHoverLead
-                || hoverButton != lastHoverButton || held != lastHeld) {
+                || hoverButton != lastHoverButton || held != lastHeld || hoverFloor != lastHoverFloor) {
             hudDirty = true;
             lastSessionVersion = session.version();
             lastHoverLead = hoverLead;
             lastHoverButton = hoverButton;
             lastHeld = held;
+            lastHoverFloor = hoverFloor;
         }
+    }
+
+    /** Largura da bandeja (m); o comprimento é TRAY_LENGTH + 0,08. Usado também para desenhá-la. */
+    public static final double TRAY_WIDTH = 0.22;
+
+    /** O olhar atravessa a bandeja? Então ela esconde o piso atrás e o toque não deve teleportar. */
+    private boolean crossesTray(Ray gaze) {
+        final double trayTopY = -0.02;
+        if (gaze.dir.y >= -1e-6 || gaze.origin.y <= trayTopY) {
+            return false;
+        }
+        Vec3 p = gaze.at((trayTopY - gaze.origin.y) / gaze.dir.y);
+        double along = p.sub(station.trayCenter).dot(station.trayAxis);
+        Vec3 perpAxis = Vec3.UP.cross(station.trayAxis);
+        double across = p.sub(station.trayCenter).dot(perpAxis);
+        final double margin = 0.03;
+        return Math.abs(along) <= (TRAY_LENGTH + 0.08) / 2 + margin && Math.abs(across) <= TRAY_WIDTH / 2 + margin;
     }
 
     public boolean isEnabled(HudButton b) {
@@ -224,6 +339,11 @@ public final class TrainingController {
     public void tap() {
         if (hoverButton != null) {
             press(hoverButton);
+            return;
+        }
+        // Tocar no chão teleporta (andar não depende da seleção de eletrodos e mantém o eletrodo na mão).
+        if (hoverFloor) {
+            teleportTo(floorPoint);
             return;
         }
         if (!electrodeSelectionEnabled) {
@@ -265,7 +385,9 @@ public final class TrainingController {
                 session.setDifficulty(session.difficulty().next());
                 break;
             case STATION:
+                // Atalho: leva o examinador ao próximo ponto de vista, já olhando para o paciente.
                 station = station.next();
+                eye = station.eye;
                 stationChanged = true;
                 hudDirty = true;
                 break;
@@ -318,7 +440,7 @@ public final class TrainingController {
         s.buttonLabels[HudButton.RESET.ordinal()] = "Reiniciar";
         s.buttonLabels[HudButton.MODE.ordinal()] = "Modo: " + session.mode().label;
         s.buttonLabels[HudButton.LEVEL.ordinal()] = "Nível: " + session.difficulty().label;
-        s.buttonLabels[HudButton.STATION.ordinal()] = "Posição: " + station.label;
+        s.buttonLabels[HudButton.STATION.ordinal()] = "Ir para: " + station.next().label;
         s.buttonLabels[HudButton.VERIFY.ordinal()] = "Verificar";
         for (HudButton b : HudButton.values()) {
             s.buttonEnabled[b.ordinal()] = isEnabled(b);
@@ -331,6 +453,13 @@ public final class TrainingController {
     }
 
     private void buildMessage(HudState s, boolean show) {
+        if (hoverFloor) {
+            s.message = held != null
+                    ? "Toque para ir até aqui (continua segurando " + held.shortName + "). Segure a tela para andar."
+                    : "Toque para ir até aqui. Segure a tela para andar na direção do olhar.";
+            s.messageRgb = HudState.BLUE;
+            return;
+        }
         if (!electrodeSelectionEnabled) {
             s.message = "Olhe para o botão 'Selecionar eletrodo' e toque para habilitar a seleção.";
             s.messageRgb = HudState.ORANGE;
@@ -365,7 +494,7 @@ public final class TrainingController {
             return;
         }
         if (session.placedCount() == 0) {
-            s.message = "Olhe para um eletrodo na bandeja e toque para pegá-lo.";
+            s.message = "Olhe para um eletrodo na bandeja e toque para pegá-lo. Olhe para o chão e toque para andar.";
         } else {
             s.message = "Continue: faltam " + (10 - session.placedCount()) + " eletrodos.";
         }

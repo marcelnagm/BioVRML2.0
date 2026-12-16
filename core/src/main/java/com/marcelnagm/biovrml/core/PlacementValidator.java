@@ -59,7 +59,8 @@ public final class PlacementValidator {
 
     /** Direção de correção em termos anatômicos (cabeça/pés, direita/esquerda do paciente). */
     static String hint(Vec3 pos, Vec3 target) {
-        double dx = pos.x - target.x;   // + = eletrodo muito para a esquerda do paciente
+        // + = eletrodo muito para a esquerda do paciente (o sentido de x depende do espelhamento do modelo)
+        double dx = (pos.x - target.x) * BodyModel.patientLeftSign();
         double dz = pos.z - target.z;   // + = eletrodo muito em direção aos pés
         final double min = 0.008;
         List<String> parts = new ArrayList<>();

@@ -20,6 +20,11 @@ public final class BodyModel {
         return -x;
     }
 
+    /** Sinal do eixo x que aponta para a ESQUERDA do paciente (-1 com o paciente espelhado). */
+    public static double patientLeftSign() {
+        return mirrorX(1.0);
+    }
+
     public interface Part {
         double sdf(Vec3 p);
     }
