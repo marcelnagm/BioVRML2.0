@@ -7,8 +7,8 @@ package com.marcelnagm.biovrml.core;
 public final class Room {
     public static final double FLOOR_Y = -0.85;
     public static final double CEILING_Y = 2.15;
-    /** Altura dos olhos de uma pessoa em pé (1,60 m do piso), relativa ao topo da maca. */
-    public static final double EYE_Y = 0.75;
+    /** Altura dos olhos (m, relativa ao topo da maca): visão de cima, 1 m acima do ponto de vista anterior. */
+    public static final double EYE_Y = 1.75;
 
     public static final double MIN_X = -3.0, MAX_X = 3.0;
     public static final double MIN_Z = -3.0, MAX_Z = 4.5;
@@ -22,6 +22,13 @@ public final class Room {
     public static final double TABLE_HALF_WIDTH = 0.40;
     public static final double TABLE_Z0 = -0.45, TABLE_Z1 = 1.55;
 
+    /**
+     * Limites por causa do painel: o painel fica a 1,9 m do eixo da maca (lados) ou a 1,4 m da cabeça do paciente;
+     * o examinador não pode ir para trás dele.
+     */
+    public static final double PANEL_LIMIT_X = 1.60;
+    public static final double PANEL_LIMIT_Z = -1.10;
+
     /** Maior distância de teleporte pelo olhar (m). */
     public static final double MAX_TELEPORT = 8.0;
 
@@ -33,9 +40,34 @@ public final class Room {
         if (x < MIN_X + WALL_MARGIN || x > MAX_X - WALL_MARGIN || z < MIN_Z + WALL_MARGIN || z > MAX_Z - WALL_MARGIN) {
             return false;
         }
+        if (Math.abs(x) > PANEL_LIMIT_X || z < PANEL_LIMIT_Z) {
+            return false;
+        }
         boolean nearTable = Math.abs(x) < TABLE_HALF_WIDTH + BODY_RADIUS
                 && z > TABLE_Z0 - BODY_RADIUS && z < TABLE_Z1 + BODY_RADIUS;
         return !nearTable;
+    }
+
+    /**
+     * Remove de (dx, dz) a parte que aproxima o examinador do paciente: só se pode andar para os lados ou para
+     * trás. "Para o paciente" é a direção horizontal até o eixo da maca (até o pé da maca, se estiver nos pés).
+     * Retorna {dx, dz} ajustados.
+     */
+    public static double[] noForward(Vec3 from, double dx, double dz) {
+        double tz = Math.max(TABLE_Z0, Math.min(TABLE_Z1, from.z));
+        double ux = -from.x, uz = tz - from.z;
+        double len = Math.sqrt(ux * ux + uz * uz);
+        if (len < 1e-6) {
+            return new double[]{dx, dz};
+        }
+        ux /= len;
+        uz /= len;
+        double c = dx * ux + dz * uz;
+        if (c > 0) {
+            dx -= c * ux;
+            dz -= c * uz;
+        }
+        return new double[]{dx, dz};
     }
 
     /**

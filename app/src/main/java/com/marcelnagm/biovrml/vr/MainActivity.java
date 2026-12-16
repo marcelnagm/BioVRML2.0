@@ -2,11 +2,7 @@ package com.marcelnagm.biovrml.vr;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.Context;
 import android.content.pm.PackageManager;
-import android.location.Location;
-import android.location.LocationListener;
-import android.location.LocationManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.InputDevice;
@@ -19,34 +15,20 @@ import android.widget.Toast;
 import com.marcelnagm.biovrml.R;
 
 /**
- * Tela única do app. O giroscópio fornece a orientação e o GPS fornece a translação estimada.
- * O GPS não é adequado para precisão de sala, portanto o renderer filtra a precisão antes de mover.
+ * Tela única do app. Controles:
+ *  - Toque curto na tela (ou o botão do Cardboard / botão A de um controle) = pegar, posicionar, apertar botões do
+ *    painel e, olhando para o chão, ir até o ponto marcado.
+ *  - Segurar a tela (ou o botão A) = andar na direção do olhar. O direcional analógico de um controle também anda.
+ *  - Andar de verdade: o GPS acompanha seu deslocamento e move o examinador na sala (precisa de permissão de
+ *    localização e céu aberto/janela). Volume -: liga/pausa o GPS.
+ *  - Volume +: alterna entre VR estéreo (lado a lado) e tela única.
  */
 public class MainActivity extends Activity {
-    private static final int LOCATION_PERMISSION_REQUEST = 7002;
     private GLSurfaceView surface;
     private HeadTracker tracker;
     private VrRenderer renderer;
-    private LocationManager locationManager;
-    private final LocationListener locationListener = new LocationListener() {
-        @Override
-        public void onLocationChanged(Location location) {
-            renderer.setGpsLocation(location.getLatitude(), location.getLongitude(), location.getAccuracy());
-        }
-
-        @Override
-        public void onProviderEnabled(String provider) {
-        }
-
-        @Override
-        public void onProviderDisabled(String provider) {
-            Toast.makeText(MainActivity.this, "Ative o GPS para acompanhar o deslocamento.", Toast.LENGTH_LONG).show();
-        }
-
-        @Override
-        public void onStatusChanged(String provider, int status, Bundle extras) {
-        }
-    };
+    private GpsWalker gps;
+    private static final int REQ_LOCATION = 7;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +40,11 @@ public class MainActivity extends Activity {
             Toast.makeText(this, R.string.no_gyroscope, Toast.LENGTH_LONG).show();
         }
         renderer = new VrRenderer(tracker, getResources().getConfiguration().fontScale);
+        gps = new GpsWalker(this);
+        renderer.setGps(gps);
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQ_LOCATION);
+        }
 
         surface = new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);
@@ -81,7 +68,6 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(surface);
-        locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
     }
 
     @Override
@@ -89,57 +75,38 @@ public class MainActivity extends Activity {
         super.onResume();
         enterImmersive();
         tracker.setDisplayRotation(getWindowManager().getDefaultDisplay().getRotation());
+        surface.onResume();
         tracker.start();
         startGps();
-        surface.onResume();
     }
 
     @Override
     protected void onPause() {
-        stopGps();
         tracker.stop();
+        gps.stop();
         surface.onPause();
         super.onPause();
     }
 
     private void startGps() {
-        if (android.os.Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION_REQUEST);
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             return;
         }
-        try {
-            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                Toast.makeText(this, "Ative o GPS para acompanhar a caminhada.", Toast.LENGTH_LONG).show();
-            }
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0.5f, locationListener);
-            Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-            if (last != null) {
-                renderer.setGpsLocation(last.getLatitude(), last.getLongitude(), last.getAccuracy());
-            }
-        } catch (SecurityException e) {
-            Toast.makeText(this, "Permissão de localização não concedida.", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void stopGps() {
-        if (locationManager != null) {
-            try {
-                locationManager.removeUpdates(locationListener);
-            } catch (SecurityException ignored) {
-            }
+        if (gps.start()) {
+            Toast.makeText(this, R.string.gps_waiting, Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, R.string.gps_off, Toast.LENGTH_LONG).show();
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == LOCATION_PERMISSION_REQUEST) {
+        if (requestCode == REQ_LOCATION) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 startGps();
             } else {
-                Toast.makeText(this, "Sem localização, o deslocamento por GPS ficará desativado.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.gps_denied, Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -158,6 +125,14 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_VOLUME_UP:
                 renderer.toggleStereo();
                 Toast.makeText(this, renderer.isStereo() ? R.string.mode_stereo : R.string.mode_mono,
+                        Toast.LENGTH_SHORT).show();
+                return true;
+            case KeyEvent.KEYCODE_VOLUME_DOWN:
+                if (!gps.isRunning()) {
+                    startGps();
+                    return true;
+                }
+                Toast.makeText(this, gps.toggleEnabled() ? R.string.gps_on : R.string.gps_paused,
                         Toast.LENGTH_SHORT).show();
                 return true;
             case KeyEvent.KEYCODE_BUTTON_A:
@@ -185,6 +160,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Direcional analógico de um controle Bluetooth: anda pela sala. */
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
         if ((event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK

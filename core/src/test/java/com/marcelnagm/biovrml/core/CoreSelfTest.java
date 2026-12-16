@@ -25,6 +25,8 @@ public final class CoreSelfTest {
         hintDirections();
         roomAndLocomotion();
         controllerLocomotion();
+        gpsMapping();
+        lockedElectrodes();
         System.out.println(checks + " verificações, " + failures + " falhas");
         if (failures > 0) {
             System.exit(1);
@@ -396,8 +398,13 @@ public final class CoreSelfTest {
 
         // Caminhar
         Vec3 before = c.eye();
-        c.walk(0.3, 0);
-        check(c.eye().x > before.x + 0.29, "walk move o examinador");
+        c.walk(0, 0.3);
+        check(c.eye().z > before.z + 0.29, "walk de lado move o examinador");
+        Vec3 side = c.eye();
+        c.walk(0.3, 0);   // para o paciente (x<0 => paciente em +x): bloqueado
+        check(c.eye().x == side.x, "não anda para a frente, em direção ao paciente");
+        c.walk(-0.1, 0);   // já no limite do painel (x = -1,6): não passa
+        check(c.eye().x == side.x, "no limite do painel não anda mais para trás");
         for (int i = 0; i < 100; i++) {
             c.walk(0.1, 0);   // empurra contra a maca
         }
@@ -405,40 +412,61 @@ public final class CoreSelfTest {
 
         // Caminhar em relação ao olhar: frente, trás, lado direito e esquerdo, e olhar vertical
         TrainingController w = new TrainingController(BodyModel.adultSupine());
-        w.teleportTo(new Vec3(-2.0, Room.FLOOR_Y, 3.0));
+        w.teleportTo(new Vec3(-1.0, Room.FLOOR_Y, 0.5));
         Vec3 w0 = w.eye();
-        w.walkRelativeToGaze(new Vec3(1, 0, 0), 0.5, 0);           // olhando +x, para frente
-        check(Math.abs(w.eye().x - (w0.x + 0.5)) < 1e-9 && Math.abs(w.eye().z - w0.z) < 1e-9, "frente com olhar +x");
+        w.walkRelativeToGaze(new Vec3(1, 0, 0), 0.5, 0);           // olhando o paciente (+x), para frente: bloqueado
+        check(w.eye().x == w0.x && w.eye().z == w0.z, "frente (para o paciente) não anda");
         w.walkRelativeToGaze(new Vec3(1, 0, 0), -0.5, 0);          // para trás
-        check(Math.abs(w.eye().x - w0.x) < 1e-9, "trás desfaz a frente");
+        check(Math.abs(w.eye().x - (w0.x - 0.5)) < 1e-9 && Math.abs(w.eye().z - w0.z) < 1e-9, "trás anda");
         w.walkRelativeToGaze(new Vec3(1, 0, 0), 0, 0.5);           // lado direito de quem olha +x é +z
-        check(Math.abs(w.eye().z - (w0.z + 0.5)) < 1e-9 && Math.abs(w.eye().x - w0.x) < 1e-9, "direita de quem olha +x é +z");
-        w.walkRelativeToGaze(new Vec3(0, 0, -1), 0, 0.5);          // olhando -z, a direita é +x
-        check(Math.abs(w.eye().x - (w0.x + 0.5)) < 1e-9, "direita de quem olha -z é +x");
-        w.walkRelativeToGaze(new Vec3(0, 0, -1), 0.4, 0);          // olhando -z, frente diminui z
-        check(Math.abs(w.eye().z - (w0.z + 0.5 - 0.4)) < 1e-9, "frente com olhar -z");
-        // inclinação: olhando para frente e para baixo ainda anda na horizontal, com a mesma distância
+        check(Math.abs(w.eye().z - (w0.z + 0.5)) < 1e-9 && Math.abs(w.eye().x - (w0.x - 0.5)) < 1e-9,
+                "direita de quem olha +x é +z");
+        w.walkRelativeToGaze(new Vec3(0, 0, -1), 0.4, 0);          // olhando -z, frente diminui z (lateral à maca)
+        check(Math.abs(w.eye().z - (w0.z + 0.5 - 0.4)) < 1e-9, "frente com olhar -z (ao longo da maca)");
+        w.walkRelativeToGaze(new Vec3(0, 0, -1), 0, 0.3);          // olhando -z, a direita é +x: para o paciente, bloqueado
+        check(Math.abs(w.eye().x - (w0.x - 0.5)) < 1e-9, "direita de quem olha -z (para o paciente) não anda");
+        // inclinação: olhando para trás e para baixo ainda anda na horizontal, sem mudar a altura
         Vec3 w1 = w.eye();
-        w.walkRelativeToGaze(new Vec3(1, -1, 0), 0.3, 0);
-        check(Math.abs(w.eye().x - (w1.x + 0.3)) < 1e-9 && w.eye().y == w1.y, "olhar inclinado anda na horizontal, sem mudar a altura");
+        w.walkRelativeToGaze(new Vec3(-1, -1, 0), 0.05, 0);
+        check(Math.abs(w.eye().x - (w1.x - 0.05)) < 1e-9 && w.eye().y == w1.y, "olhar inclinado anda na horizontal, sem mudar a altura");
         Vec3 w2 = w.eye();
         w.walkRelativeToGaze(new Vec3(0.05, -1, 0.05), 1.0, 0);    // quase reto para baixo
         check(w.eye() == w2, "olhando reto para baixo não anda");
         w.walkRelativeToGaze(new Vec3(0, 1, 0), 1.0, 0);
         check(w.eye() == w2, "olhando reto para cima não anda");
-        // empurrar contra a maca olhando para ela
+        // empurrar para a maca nunca aproxima
         w.teleportTo(new Vec3(-1.5, Room.FLOOR_Y, 0.5));
         for (int i = 0; i < 100; i++) {
             w.walkRelativeToGaze(new Vec3(1, -0.2, 0), 0.05, 0);
         }
-        check(Math.abs(w.eye().x + 0.68) < 0.06 && Room.isWalkable(w.eye().x, w.eye().z), "andar para a maca para na borda: " + w.eye());
+        check(Math.abs(w.eye().x + 1.5) < 1e-9, "andar para a maca não aproxima: " + w.eye());
+        // nos pés, "para o paciente" é -z
+        w.teleportTo(new Vec3(0.0, Room.FLOOR_Y, 3.0));
+        Vec3 f0 = w.eye();
+        w.walk(0, -0.5);
+        check(w.eye().z == f0.z, "nos pés não anda em direção ao paciente");
+        w.walk(0.4, 0);
+        check(Math.abs(w.eye().x - 0.4) < 1e-9, "nos pés anda de lado");
+        w.walk(0, 0.4);
+        check(Math.abs(w.eye().z - 3.4) < 1e-9, "nos pés anda para trás");
+
+        // Limites do painel: não dá para ir para trás dele
+        check(!Room.isWalkable(Room.PANEL_LIMIT_X + 0.05, 1.0) && !Room.isWalkable(-Room.PANEL_LIMIT_X - 0.05, 1.0),
+                "além do painel nos lados é bloqueado");
+        check(!Room.isWalkable(0, Room.PANEL_LIMIT_Z - 0.05), "além do painel na cabeceira é bloqueado");
+        w.teleportTo(new Vec3(-1.5, Room.FLOOR_Y, 0.5));
+        for (int i = 0; i < 100; i++) {
+            w.walk(-0.1, 0);   // para trás, até o limite
+        }
+        check(w.eye().x >= -Room.PANEL_LIMIT_X - 1e-9, "para trás para no limite do painel: " + w.eye());
+        check(!w.teleportTo(new Vec3(2.0, Room.FLOOR_Y, 0.5)), "não teleporta para trás do painel");
 
         // Âncora de bandeja e painel acompanha o lado (com histerese no eixo)
         c.teleportTo(new Vec3(-1.6, Room.FLOOR_Y, 1.0));
         check(c.station() == TrainingController.Station.DIREITA, "do lado x<0 => âncora DIREITA");
         c.teleportTo(new Vec3(1.6, Room.FLOOR_Y, 1.0));
         check(c.station() == TrainingController.Station.ESQUERDA, "do lado x>0 => âncora ESQUERDA");
-        c.teleportTo(new Vec3(0.0, Room.FLOOR_Y, -1.5));
+        c.teleportTo(new Vec3(0.0, Room.FLOOR_Y, -1.0));
         check(c.station() == TrainingController.Station.ESQUERDA, "na cabeceira mantém a âncora (histerese)");
         c.teleportTo(new Vec3(0.0, Room.FLOOR_Y, 3.0));
         check(c.station() == TrainingController.Station.PES, "nos pés => âncora PES");
@@ -446,7 +474,7 @@ public final class CoreSelfTest {
         check(!c.teleportTo(new Vec3(9, Room.FLOOR_Y, 0)), "não teleporta para fora da sala");
 
         // O painel fica de frente para o examinador e dá para apertar seus botões de qualquer ponto da sala
-        double[][] spots = {{-1.6, 1.0}, {2.0, -1.5}, {1.5, 3.0}, {0, 3.5}, {-2.5, 3.5}, {2.5, -2.5}, {-0.9, -2.2}, {0.9, 1.0}};
+        double[][] spots = {{-1.6, 1.0}, {1.6, -1.0}, {1.5, 3.0}, {0, 3.5}, {-1.5, 3.5}, {1.6, -1.1}, {-0.9, -1.0}, {0.9, 1.0}};
         for (double[] s : spots) {
             Vec3 floor = new Vec3(s[0], Room.FLOOR_Y, s[1]);
             if (!c.teleportTo(floor)) {
@@ -519,6 +547,91 @@ public final class CoreSelfTest {
             }
             check(seen, l + " precisa ser visível de ao menos um ponto de vista");
         }
+    }
+
+    private static void gpsMapping() {
+        GpsMapper g = new GpsMapper();
+        check(!g.hasFix(), "sem fix no início");
+        check(!g.update(Double.NaN, 0, 3), "lat NaN rejeitada");
+        check(!g.update(2.8, -60.6, 50), "precisão ruim rejeitada");
+        check(!g.update(2.8, -60.6, 0), "precisão zero rejeitada");
+        check(g.update(2.8, -60.6, 3), "primeiro fix aceito");
+        check(Math.abs(g.east()) < 1e-9 && Math.abs(g.north()) < 1e-9, "origem em zero");
+        // 0,00001 grau de latitude ~ 1,11 m para o norte; converge com fixes repetidos
+        for (int i = 0; i < 30; i++) {
+            g.update(2.8 + 0.00001, -60.6, 3);
+        }
+        check(Math.abs(g.north() - 1.1132) < 0.02, "norte ~1,11 m: " + g.north());
+        check(Math.abs(g.east()) < 0.02, "leste ~0");
+        for (int i = 0; i < 30; i++) {
+            g.update(2.8 + 0.00001, -60.6 + 0.00001, 3);
+        }
+        double expE = 0.00001 * Math.cos(Math.toRadians(2.8)) * 111320.0;
+        check(Math.abs(g.east() - expE) < 0.02, "leste ~1,11 m: " + g.east());
+        g.rebase();
+        check(Math.abs(g.east()) < 1e-9 && Math.abs(g.north()) < 1e-9, "rebase zera o deslocamento");
+        for (int i = 0; i < 30; i++) {
+            g.update(2.8, -60.6 + 0.00001, 3);
+        }
+        check(g.north() < -1.0, "depois do rebase, voltar ao sul dá norte negativo: " + g.north());
+        // ruído de 2 m não deve fazer o ponto fugir de 2 m com o usuário parado
+        GpsMapper h = new GpsMapper();
+        h.update(10, 20, 4);
+        double max = 0;
+        java.util.Random r = new java.util.Random(7);
+        for (int i = 0; i < 200; i++) {
+            h.update(10 + r.nextGaussian() * 1e-5, 20 + r.nextGaussian() * 1e-5, 4);
+            max = Math.max(max, Math.hypot(h.east(), h.north()));
+        }
+        check(max < 6, "filtro limita o ruído: " + max);
+    }
+
+    private static void lockedElectrodes() {
+        BodyModel body = BodyModel.adultSupine();
+        TrainingController c = new TrainingController(body);
+        Vec3 eye = c.eye();
+        pressButton(c, HudButton.SELECT);
+        // Coloca V1 exatamente no alvo
+        c.update(new Ray(eye, c.traySlot(Lead.V1).sub(eye)));
+        c.tap();
+        check(c.held() == Lead.V1, "pegou V1");
+        c.update(new Ray(eye, body.target(Lead.V1).sub(eye)));
+        c.tap();
+        check(c.session().status(Lead.V1).state == LeadStatus.State.CORRECT, "V1 correto");
+        check(c.isLocked(Lead.V1), "V1 correto fica travado");
+        // Olhar para ele e tocar não pega
+        Vec3 pos = c.electrode(Lead.V1).position;
+        c.update(new Ray(eye, pos.sub(eye)));
+        check(c.hoverLead() != Lead.V1, "o cursor não seleciona eletrodo travado");
+        c.tap();
+        check(c.held() == null && c.session().isPlaced(Lead.V1), "toque não tira o eletrodo travado");
+        // Um eletrodo errado continua móvel
+        c.update(new Ray(eye, c.traySlot(Lead.V2).sub(eye)));
+        c.tap();
+        Vec3 wrong = body.target(Lead.V2).add(new Vec3(0, 0, 0.10));
+        BodyModel.SurfaceHit sh = body.raycast(new Ray(eye, wrong.sub(eye)), 6);
+        c.update(new Ray(eye, sh.point.sub(eye)));
+        c.tap();
+        check(c.session().status(Lead.V2).state != LeadStatus.State.CORRECT, "V2 errado");
+        check(!c.isLocked(Lead.V2), "eletrodo errado não é travado");
+        c.update(new Ray(eye, c.electrode(Lead.V2).position.sub(eye)));
+        c.tap();
+        check(c.held() == Lead.V2, "eletrodo errado pode ser pego de novo");
+        // Reiniciar destrava
+        pressButton(c, HudButton.RESET);
+        check(!c.isLocked(Lead.V1) && !c.session().isPlaced(Lead.V1), "reiniciar destrava e recolhe");
+        // Prova: sem resultado à vista não trava (não vaza qual está certo)
+        for (int i = 0; i < 3 && c.session().mode() != TrainingMode.PROVA; i++) {
+            pressButton(c, HudButton.MODE);
+        }
+        check(c.session().mode() == TrainingMode.PROVA, "modo prova");
+        c.update(new Ray(eye, c.traySlot(Lead.V1).sub(eye)));
+        c.tap();
+        c.update(new Ray(eye, body.target(Lead.V1).sub(eye)));
+        c.tap();
+        check(!c.isLocked(Lead.V1), "na prova, antes de verificar, nada é travado");
+        pressButton(c, HudButton.VERIFY);
+        check(c.isLocked(Lead.V1), "na prova, depois de verificar, o correto fica travado");
     }
 
     private static void pressButton(TrainingController c, HudButton b) {

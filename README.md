@@ -33,8 +33,18 @@ Cores dos eletrodos no padrão IEC 60601 (usado no Brasil).
 ### Andar pela sala
 
 A sala tem paredes, teto, uma porta (parede dos pés) e uma janela (parede à esquerda) para você se orientar.
-O celular só mede a rotação da cabeça, não a posição, então andar de verdade não é possível; por isso há três formas
-de se deslocar (todas bloqueadas por paredes e pela maca):
+Além do giroscópio (cabeça), o app usa o **GPS** para acompanhar o quanto você anda de verdade e move o examinador
+na sala (precisa da permissão de localização; **Volume −** liga/pausa). A bússola alinha leste/norte à cena.
+O GPS dentro de casa costuma errar vários metros; fixes com precisão pior que 20 m são descartados e os demais são
+suavizados. Se o sinal for ruim, use as outras formas de se deslocar (todas bloqueadas por paredes e pela maca):
+
+**Regras de movimento:** o examinador só anda **para os lados ou para trás** (não se aproxima do paciente andando;
+para chegar perto use o teleporte ou o botão "Ir para"), e **não passa para trás do painel** (limites de 1,6 m para cada
+lado do eixo da maca e 1,1 m além da cabeça). A câmera fica 1 m mais alta (olhos a 1,75 m do topo da maca) para uma
+visão de cima do tórax.
+
+**Eletrodo correto fica fixo:** ao ser colocado na posição correta (e com o resultado à vista: Guiado, Treino ou Prova
+depois de "Verificar") ele é travado e não pode mais ser pego, para não atrapalhar os demais. "Reiniciar" destrava tudo.
 
 - **Teleporte:** olhe para o chão (aparece um disco azul) e dê um **toque curto** para ir até lá.
   Com um eletrodo na mão, você teleporta e continua segurando.
@@ -94,12 +104,12 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
 
 ## Estado atual e limitações
 
-- O **núcleo está testado** (1478 verificações: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
+- O **núcleo está testado** (1515 verificações: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
   fluxo completo de olhar/toque).
 - O **app Android ainda não foi compilado nem executado num aparelho** (o ambiente onde foi escrito não tem Android SDK).
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.
   Isso vale também para a locomoção (teleporte, caminhar segurando o toque, direcional): a lógica está no núcleo e testada;
-  a sensação de conforto ao andar em VR ainda precisa ser avaliada num aparelho.
+  a sensação de conforto ao andar em VR e a precisão do GPS dentro da sala ainda precisam ser avaliadas num aparelho.
 - Os rótulos das estações ("Lado direito" / "Lateral esquerda") seguem a posição na cena; com o paciente espelhado,
   podem não coincidir com o lado anatômico do paciente.
   Falta: gerar o APK, testar num aparelho/emulador e ajustar conforto (altura dos olhos, tamanhos).

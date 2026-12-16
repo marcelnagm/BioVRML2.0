@@ -14,11 +14,11 @@ public final class TrainingController {
 
     /** Pontos de vista do examinador. */
     public enum Station {
-        DIREITA("Lado direito", new Vec3(-0.70, 0.75, 0.25), new Vec3(1, 0, 0),
+        DIREITA("Lado direito", new Vec3(-0.70, Room.EYE_Y, 0.25), new Vec3(1, 0, 0),
                 new Vec3(-0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(1.9, 0.95, 0.15), new Vec3(0, 0, 1)),
-        ESQUERDA("Lateral esquerda", new Vec3(1.05, 0.82, 0.25), new Vec3(-1, 0, 0),
+        ESQUERDA("Lateral esquerda", new Vec3(1.05, Room.EYE_Y, 0.25), new Vec3(-1, 0, 0),
                 new Vec3(0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(-1.9, 0.95, 0.15), new Vec3(0, 0, -1)),
-        PES("Pés", new Vec3(0, 0.75, 2.20), new Vec3(0, 0, -1),
+        PES("Pés", new Vec3(0, Room.EYE_Y, 2.20), new Vec3(0, 0, -1),
                 new Vec3(0, -0.02, 1.80), new Vec3(1, 0, 0), new Vec3(0, 0.95, -1.40), new Vec3(1, 0, 0));
 
         public final String label;
@@ -124,18 +124,13 @@ public final class TrainingController {
         return eye;
     }
 
-    /** Atualiza a posição obtida por rastreamento espacial, mantendo-a dentro da sala. */
-    public boolean setTrackedEye(Vec3 trackedEye) {
-        if (trackedEye == null || !Room.isWalkable(trackedEye.x, trackedEye.z)) {
-            return false;
-        }
-        if (eye.distance(trackedEye) < 1e-4) {
-            return true;
-        }
-        eye = new Vec3(trackedEye.x, trackedEye.y, trackedEye.z);
-        refreshAnchor();
-        hudDirty = true;
-        return true;
+    /**
+     * Eletrodo já colocado corretamente (e com o resultado à vista) fica travado: não dá para pegá-lo de novo,
+     * para não atrapalhar a colocação dos outros. "Reiniciar" destrava tudo.
+     */
+    public boolean isLocked(Lead lead) {
+        return resultsVisible() && session.isPlaced(lead)
+                && session.status(lead).state == LeadStatus.State.CORRECT;
     }
 
     /** O olhar está sobre um ponto do piso onde dá para ir (tocar teleporta). */
@@ -163,7 +158,8 @@ public final class TrainingController {
 
     /** Anda (dx, dz) metros deslizando em paredes e na maca. */
     public void walk(double dx, double dz) {
-        Vec3 n = Room.slide(eye, dx, dz);
+        double[] d = Room.noForward(eye, dx, dz);   // só para os lados ou para trás
+        Vec3 n = Room.slide(eye, d[0], d[1]);
         if (n != eye) {
             eye = n;
             refreshAnchor();
@@ -271,7 +267,7 @@ public final class TrainingController {
         if (electrodeSelectionEnabled && hoverButton == null && tHud == Double.MAX_VALUE) {
             double best = PICK_RADIUS;
             for (Lead l : Lead.values()) {
-                if (l == held || isCorrectlyPlaced(l)) {
+                if (l == held || isLocked(l)) {
                     continue;
                 }
                 Vec3 pos = electrode(l).position;
@@ -286,7 +282,7 @@ public final class TrainingController {
             }
         }
 
-    // Chão: só vale se nada mais (corpo, painel, eletrodo) estiver sob o olhar mais perto.
+        // Chão: só vale se nada mais (corpo, painel, eletrodo) estiver sob o olhar mais perto.
         floorPoint = null;
         hoverFloor = false;
         if (hoverButton == null && hoverLead == null && !crossesTray(gaze)) {
@@ -326,12 +322,6 @@ public final class TrainingController {
             lastHeld = held;
             lastHoverFloor = hoverFloor;
         }
-    }
-
-    /** Eletrodo correto fica travado para não ser removido acidentalmente. */
-    private boolean isCorrectlyPlaced(Lead lead) {
-        return session.isPlaced(lead)
-                && session.status(lead).state == LeadStatus.State.CORRECT;
     }
 
     /** Largura da bandeja (m); o comprimento é TRAY_LENGTH + 0,08. Usado também para desenhá-la. */
@@ -443,7 +433,7 @@ public final class TrainingController {
                 text = "colocado";
                 rgb = HudState.BLUE;
             } else if (ls.state == LeadStatus.State.CORRECT) {
-                text = "correto";
+                text = "correto (fixo)";
                 rgb = HudState.GREEN;
             } else if (ls.state == LeadStatus.State.SWAPPED) {
                 text = "local de " + ls.swappedWith.shortName;
