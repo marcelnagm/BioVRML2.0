@@ -4,9 +4,4 @@
     <string name="no_gyroscope">Este aparelho não tem giroscópio/sensor de rotação: o rastreamento da cabeça não vai funcionar.</string>
     <string name="mode_stereo">VR estéreo (lado a lado)</string>
     <string name="mode_mono">Tela única</string>
-    <string name="gps_waiting">GPS ligado: aguardando sinal. Ande de verdade pela sala para se mover na cena.</string>
-    <string name="gps_off">GPS desligado no aparelho. Ative a localização para andar de verdade.</string>
-    <string name="gps_denied">Sem permissão de localização: só dá para andar pelo toque e pelo controle.</string>
-    <string name="gps_on">Andar com GPS: ligado</string>
-    <string name="gps_paused">Andar com GPS: pausado</string>
 </resources>

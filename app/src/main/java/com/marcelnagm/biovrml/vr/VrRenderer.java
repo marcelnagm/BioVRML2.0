@@ -73,10 +73,6 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     }
 
     private final HeadTracker tracker;
-    private volatile GpsWalker gps;
-    private boolean gpsAnchored;
-    private double gpsAnchorX, gpsAnchorZ, gpsLastX, gpsLastZ;
-    private final double[] gpsOffset = new double[2];
     private final TrainingController controller = new TrainingController(BodyModel.adultSupine());
     private final HudPainter hudPainter;
     private final Vec3[] axes = new Vec3[3];
@@ -85,7 +81,6 @@ final class VrRenderer implements GLSurfaceView.Renderer {
 
     /** Toque mais longo que isto vira "andar" em vez de "clicar". */
     private static final long HOLD_TO_WALK_NS = 350_000_000L;
-    private static final double GPS_MAX_SPEED = 2.5;
     private static final double WALK_SPEED = 1.3;    // m/s, segurando a tela
     private static final double STICK_SPEED = 1.6;   // m/s, direcional do controle
     private static final float STICK_DEADZONE = 0.2f;
@@ -283,7 +278,6 @@ final class VrRenderer implements GLSurfaceView.Renderer {
 
         tracker.getAxes(axes);
         applyLocomotion(dt, now);
-        applyGps(dt);
         Vec3 eye = controller.eye();
         Ray gaze = new Ray(eye, axes[2].scale(-1));
         controller.update(gaze);
@@ -351,46 +345,6 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             return;
         }
         controller.walkRelativeToGaze(axes[2].scale(-1), speedForward * dt, speedSide * dt);
-    }
-
-    void setGps(GpsWalker walker) {
-        gps = walker;
-    }
-
-    /**
-     * Caminhada real: o deslocamento medido pelo GPS desde o último ponto de ancoragem (leste/norte, alinhados à
-     * cena pela bússola) é somado à posição em que o examinador estava. Qualquer outro movimento (teleporte,
-     * botão de estação, toque segurado, controle) reancora, para os dois não brigarem.
-     */
-    private void applyGps(double dt) {
-        GpsWalker g = gps;
-        if (g == null || !g.isRunning() || !g.isEnabled() || !g.hasFix() || !tracker.isNorthKnown() || dt <= 0) {
-            gpsAnchored = false;
-            return;
-        }
-        Vec3 eye = controller.eye();
-        if (!gpsAnchored || Math.abs(eye.x - gpsLastX) > 1e-6 || Math.abs(eye.z - gpsLastZ) > 1e-6) {
-            g.rebase();
-            gpsAnchorX = eye.x;
-            gpsAnchorZ = eye.z;
-            gpsLastX = eye.x;
-            gpsLastZ = eye.z;
-            gpsAnchored = true;
-            return;
-        }
-        g.offset(gpsOffset);
-        Vec3 d = tracker.eastNorthToScene(gpsOffset[0], gpsOffset[1]);
-        double dx = gpsAnchorX + d.x - eye.x;
-        double dz = gpsAnchorZ + d.z - eye.z;
-        double dist = Math.hypot(dx, dz);
-        if (dist < 0.02) {
-            return;
-        }
-        double step = Math.min(dist, GPS_MAX_SPEED * dt);   // suaviza os saltos entre fixes
-        controller.walk(dx / dist * step, dz / dist * step);
-        Vec3 now = controller.eye();
-        gpsLastX = now.x;
-        gpsLastZ = now.z;
     }
 
     private void drawScene(Ray gaze, Vec3 right, Vec3 up, Vec3 back) {

@@ -25,7 +25,6 @@ public final class CoreSelfTest {
         hintDirections();
         roomAndLocomotion();
         controllerLocomotion();
-        gpsMapping();
         lockedElectrodes();
         System.out.println(checks + " verificações, " + failures + " falhas");
         if (failures > 0) {
@@ -547,43 +546,6 @@ public final class CoreSelfTest {
             }
             check(seen, l + " precisa ser visível de ao menos um ponto de vista");
         }
-    }
-
-    private static void gpsMapping() {
-        GpsMapper g = new GpsMapper();
-        check(!g.hasFix(), "sem fix no início");
-        check(!g.update(Double.NaN, 0, 3), "lat NaN rejeitada");
-        check(!g.update(2.8, -60.6, 50), "precisão ruim rejeitada");
-        check(!g.update(2.8, -60.6, 0), "precisão zero rejeitada");
-        check(g.update(2.8, -60.6, 3), "primeiro fix aceito");
-        check(Math.abs(g.east()) < 1e-9 && Math.abs(g.north()) < 1e-9, "origem em zero");
-        // 0,00001 grau de latitude ~ 1,11 m para o norte; converge com fixes repetidos
-        for (int i = 0; i < 30; i++) {
-            g.update(2.8 + 0.00001, -60.6, 3);
-        }
-        check(Math.abs(g.north() - 1.1132) < 0.02, "norte ~1,11 m: " + g.north());
-        check(Math.abs(g.east()) < 0.02, "leste ~0");
-        for (int i = 0; i < 30; i++) {
-            g.update(2.8 + 0.00001, -60.6 + 0.00001, 3);
-        }
-        double expE = 0.00001 * Math.cos(Math.toRadians(2.8)) * 111320.0;
-        check(Math.abs(g.east() - expE) < 0.02, "leste ~1,11 m: " + g.east());
-        g.rebase();
-        check(Math.abs(g.east()) < 1e-9 && Math.abs(g.north()) < 1e-9, "rebase zera o deslocamento");
-        for (int i = 0; i < 30; i++) {
-            g.update(2.8, -60.6 + 0.00001, 3);
-        }
-        check(g.north() < -1.0, "depois do rebase, voltar ao sul dá norte negativo: " + g.north());
-        // ruído de 2 m não deve fazer o ponto fugir de 2 m com o usuário parado
-        GpsMapper h = new GpsMapper();
-        h.update(10, 20, 4);
-        double max = 0;
-        java.util.Random r = new java.util.Random(7);
-        for (int i = 0; i < 200; i++) {
-            h.update(10 + r.nextGaussian() * 1e-5, 20 + r.nextGaussian() * 1e-5, 4);
-            max = Math.max(max, Math.hypot(h.east(), h.north()));
-        }
-        check(max < 6, "filtro limita o ruído: " + max);
     }
 
     private static void lockedElectrodes() {
