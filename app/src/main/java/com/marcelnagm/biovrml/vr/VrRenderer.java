@@ -97,8 +97,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private static final double WALK_SPEED = 1.3;    // m/s, segurando a tela
     private static final double STICK_SPEED = 1.6;   // m/s, direcional do controle
     private static final float STICK_DEADZONE = 0.2f;
-    /** Escala da caminhada física: 1 m real produz 0,5 m na sala virtual. */
-    private static final double AR_SCENE_SCALE = 0.5;
+    /** Escala do rastreamento físico: 1 m real produz 1 m na sala virtual. */
+    private static final double AR_SCENE_SCALE = 1.0;
 
     private volatile boolean tapPending;
     private volatile boolean stereo = true;
@@ -375,7 +375,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             }
             Vec3 delta = poseToVec(pose).sub(poseToVec(arOriginPose));
             Vec3 sceneDelta = arSceneRight.scale(delta.dot(arOriginRight) * AR_SCENE_SCALE)
-                    .add(arSceneBack.scale(delta.dot(arOriginBack) * AR_SCENE_SCALE));
+                    .add(arSceneBack.scale(delta.dot(arOriginBack) * AR_SCENE_SCALE))
+                    .add(Vec3.UP.scale(delta.y * AR_SCENE_SCALE));
             // Rebase a cada quadro para não reaplicar o mesmo deslocamento.
             if (controller.setTrackedEye(controller.eye().add(sceneDelta))) {
                 arOriginPose = pose;
