@@ -91,6 +91,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private Vec3 arOriginBack;
     private Vec3 arSceneRight;
     private Vec3 arSceneBack;
+    private boolean arPoseWasTracked;
 
     /** Toque mais longo que isto vira "andar" em vez de "clicar". */
     private static final long HOLD_TO_WALK_NS = 350_000_000L;
@@ -126,6 +127,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         arSession = session;
         if (session == null) {
             arOriginPose = null;
+            arPoseWasTracked = false;
         }
     }
 
@@ -358,7 +360,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             Frame frame = session.update();
             Camera camera = frame.getCamera();
             if (camera.getTrackingState() != TrackingState.TRACKING) {
-                return false;
+                // Mantém a última pose válida; não troca bruscamente para o giroscópio.
+                return arPoseWasTracked;
             }
             Pose pose = camera.getPose();
             pose.toMatrix(arPoseMatrix, 0);
@@ -386,9 +389,10 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             axes[0] = mapArVector(worldRight);
             axes[1] = mapArVector(worldUp);
             axes[2] = mapArVector(worldBack);
+            arPoseWasTracked = true;
             return true;
         } catch (Throwable ignored) {
-            return false;
+            return arPoseWasTracked;
         }
     }
 
