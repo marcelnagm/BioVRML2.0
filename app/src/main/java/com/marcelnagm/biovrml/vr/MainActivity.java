@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
         if (!tracker.isAvailable()) {
             Toast.makeText(this, R.string.no_gyroscope, Toast.LENGTH_LONG).show();
         }
-        renderer = new VrRenderer(tracker);
+        renderer = new VrRenderer(tracker, getResources().getConfiguration().fontScale);
 
         surface = new GLSurfaceView(this);
         surface.setEGLContextClientVersion(2);

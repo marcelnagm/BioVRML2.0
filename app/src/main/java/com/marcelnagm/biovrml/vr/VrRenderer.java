@@ -73,7 +73,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
 
     private final HeadTracker tracker;
     private final TrainingController controller = new TrainingController(BodyModel.adultSupine());
-    private final HudPainter hudPainter = new HudPainter();
+    private final HudPainter hudPainter;
     private final Vec3[] axes = new Vec3[3];
     private final List<Item> staticItems = new ArrayList<>();
     private final float[] mvpScratch = new float[16];
@@ -90,8 +90,9 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private int width = 1, height = 1;
     private float[] vp = Mat4.identity();
 
-    VrRenderer(HeadTracker tracker) {
+    VrRenderer(HeadTracker tracker, float fontScale) {
         this.tracker = tracker;
+        this.hudPainter = new HudPainter(fontScale);
     }
 
     void requestTap() {
@@ -333,8 +334,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         double dist = Math.max(0.3, Math.min(3.0, focus.distance(gaze.origin)));
         Vec3 reticlePos = gaze.origin.add(gaze.dir.scale(dist - 0.01));
         boolean active = controller.hoverLead() != null || controller.hoverButton() != null;
-        float k = active ? 1f : 0.85f;
-        drawBillboard(LabelAtlas.uvRect(LabelAtlas.RETICLE), reticlePos, 0.035 * dist * (active ? 1.4 : 1.0),
+        float k = 1f;
+        drawBillboard(LabelAtlas.uvRect(LabelAtlas.RETICLE), reticlePos, 0.050 * dist * (active ? 1.25 : 1.0),
                 right, up, back, k);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
 
@@ -364,22 +365,28 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         Vec3 base = pl.position.add(n.scale(0.001));
 
         int padRgb = 0xDDDDDD;
+        int capRgb = l.rgb;
+        boolean blinkingCorrect = false;
         boolean onSkin = !controller.isOnTray(l) && controller.held() != l;
         if (onSkin && controller.resultsVisible()) {
             LeadStatus s = controller.session().status(l);
             if (s.state == LeadStatus.State.CORRECT) {
-                padRgb = HudState.GREEN;
+                blinkingCorrect = true;
+                boolean bright = (System.nanoTime() / 260_000_000L) % 2 == 0;
+                padRgb = bright ? 0x00FF66 : 0x006B2E;
+                capRgb = bright ? 0xFFFFFF : 0x00FF66;
             } else if (s.state == LeadStatus.State.SWAPPED) {
                 padRgb = HudState.ORANGE;
             } else if (s.state == LeadStatus.State.INCORRECT) {
                 padRgb = HudState.RED;
             }
         }
-        Vec3[] pad = Mat4.segmentAxes(base, base.add(n.scale(0.004)), 0.026, 0.026);
+        double padRadius = blinkingCorrect ? 0.026 + ((System.nanoTime() % 520_000_000L) / 520_000_000.0) * 0.006 : 0.026;
+        Vec3[] pad = Mat4.segmentAxes(base, base.add(n.scale(0.004)), padRadius, padRadius);
         drawMesh(cylinder, base, pad[0], pad[1], pad[2], padRgb, 1f);
         Vec3 capBase = base.add(n.scale(0.004));
         Vec3[] cap = Mat4.segmentAxes(capBase, capBase.add(n.scale(0.010)), 0.017, 0.017);
-        drawMesh(cylinder, capBase, cap[0], cap[1], cap[2], l.rgb, 1f);
+        drawMesh(cylinder, capBase, cap[0], cap[1], cap[2], capRgb, 1f);
     }
 
     // ------------------------------------------------------------------ primitivas de desenho

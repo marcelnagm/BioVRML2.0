@@ -48,7 +48,7 @@ public final class TrainingController {
     }
 
     public static final double TRAY_LENGTH = 0.60;
-    public static final double HUD_WIDTH = 1.5, HUD_HEIGHT = 1.0;
+    public static final double HUD_WIDTH = 1.85, HUD_HEIGHT = 1.20;
     private static final double PICK_RADIUS = 0.035;
     private static final double MAX_BODY_DIST = 4.0;
 
@@ -65,6 +65,7 @@ public final class TrainingController {
     private BodyModel.SurfaceHit bodyHit;
     private Vec3 focusPoint = Vec3.ZERO;
     private Lead lastPlaced;
+    private boolean electrodeSelectionEnabled;
 
     private boolean hudDirty = true;
     private int lastSessionVersion = -1;
@@ -99,6 +100,10 @@ public final class TrainingController {
 
     public HudButton hoverButton() {
         return hoverButton;
+    }
+
+    public boolean electrodeSelectionEnabled() {
+        return electrodeSelectionEnabled;
     }
 
     /** Ponto sob o olhar (para desenhar a mira). */
@@ -165,7 +170,7 @@ public final class TrainingController {
         }
 
         hoverLead = null;
-        if (hoverButton == null && tHud == Double.MAX_VALUE) {
+        if (electrodeSelectionEnabled && hoverButton == null && tHud == Double.MAX_VALUE) {
             double best = PICK_RADIUS;
             for (Lead l : Lead.values()) {
                 if (l == held) {
@@ -221,6 +226,9 @@ public final class TrainingController {
             press(hoverButton);
             return;
         }
+        if (!electrodeSelectionEnabled) {
+            return;
+        }
         if (held != null) {
             if (bodyHit != null) {
                 session.place(held, bodyHit.point, bodyHit.normal);
@@ -241,6 +249,10 @@ public final class TrainingController {
 
     private void press(HudButton b) {
         switch (b) {
+            case SELECT:
+                electrodeSelectionEnabled = !electrodeSelectionEnabled;
+                hudDirty = true;
+                break;
             case RESET:
                 session.reset();
                 held = null;
@@ -301,6 +313,8 @@ public final class TrainingController {
             s.rows.add(new HudState.Row(l.fullLabel(), l.rgb, text, rgb));
         }
 
+        s.buttonLabels[HudButton.SELECT.ordinal()] = electrodeSelectionEnabled
+                ? "Seleção: ATIVA" : "Selecionar eletrodo";
         s.buttonLabels[HudButton.RESET.ordinal()] = "Reiniciar";
         s.buttonLabels[HudButton.MODE.ordinal()] = "Modo: " + session.mode().label;
         s.buttonLabels[HudButton.LEVEL.ordinal()] = "Nível: " + session.difficulty().label;
@@ -310,12 +324,18 @@ public final class TrainingController {
             s.buttonEnabled[b.ordinal()] = isEnabled(b);
         }
         s.hover = hoverButton;
+        s.selectionEnabled = electrodeSelectionEnabled;
         s.title = "Eletrodos do ECG — " + session.placedCount() + "/10 colocados";
         buildMessage(s, show);
         return s;
     }
 
     private void buildMessage(HudState s, boolean show) {
+        if (!electrodeSelectionEnabled) {
+            s.message = "Olhe para o botão 'Selecionar eletrodo' e toque para habilitar a seleção.";
+            s.messageRgb = HudState.ORANGE;
+            return;
+        }
         if (held != null) {
             s.message = "Segurando " + held.fullLabel() + ". Olhe para o paciente e toque para posicionar.";
             s.messageRgb = HudState.BLUE;

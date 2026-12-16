@@ -48,17 +48,18 @@ final class LabelAtlas {
             }
         }
 
-        // Anel da mira
+        // Mira de alto contraste: preto externo, amarelo interno e ponto central preto.
         float rx = (RETICLE % COLS) * CELL, ry = (RETICLE / COLS) * CELL;
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(10);
+        p.setStrokeWidth(18);
         p.setColor(0xFF000000);
-        c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 40, p);
-        p.setStrokeWidth(6);
-        p.setColor(0xFFFFFFFF);
-        c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 40, p);
+        c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 42, p);
+        p.setStrokeWidth(10);
+        p.setColor(0xFFFFFF00);
+        c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 42, p);
         p.setStyle(Paint.Style.FILL);
-        c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 6, p);
+        p.setColor(0xFF000000);
+        c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 8, p);
 
         // Célula branca
         float sx = (SOLID % COLS) * CELL, sy = (SOLID / COLS) * CELL;

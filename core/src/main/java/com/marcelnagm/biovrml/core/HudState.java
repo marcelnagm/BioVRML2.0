@@ -31,5 +31,6 @@ public final class HudState {
     public final String[] buttonLabels = new String[HudButton.values().length];
     public final boolean[] buttonEnabled = new boolean[HudButton.values().length];
     public HudButton hover;
+    public boolean selectionEnabled;
     public String title = "Verificação dos eletrodos";
 }

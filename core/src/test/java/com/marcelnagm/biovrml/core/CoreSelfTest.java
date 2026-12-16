@@ -211,6 +211,8 @@ public final class CoreSelfTest {
             }
             check(c.consumeStationChange() || station == TrainingController.Station.DIREITA, station + ": mudança sinalizada");
             Vec3 eye = c.station().eye;
+            pressButton(c, HudButton.SELECT);
+            check(c.electrodeSelectionEnabled(), station + ": seleção habilitada");
 
             int placedOk = 0;
             int reachable = 0;
@@ -259,6 +261,7 @@ public final class CoreSelfTest {
         BodyModel body = BodyModel.adultSupine();
         TrainingController c = new TrainingController(body);
         Vec3 eye = c.station().eye;
+        pressButton(c, HudButton.SELECT);
         c.update(new Ray(eye, c.traySlot(Lead.V1).sub(eye)));
         c.tap();
         Vec3 wrong = body.target(Lead.V1).add(new Vec3(0, 0, 0.05)); // 5 cm abaixo
