@@ -1,8 +1,12 @@
 package com.marcelnagm.biovrml.vr;
 
-import android.app.Activity;
 import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
 import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.InputDevice;
@@ -13,24 +17,36 @@ import android.view.WindowManager;
 import android.widget.Toast;
 
 import com.marcelnagm.biovrml.R;
-import com.google.ar.core.ArCoreApk;
-import com.google.ar.core.Config;
-import com.google.ar.core.Session;
 
 /**
- * Tela única do app. Controles:
- *  - Toque curto na tela (ou o botão do Cardboard / botão A de um controle) = pegar, posicionar, apertar botões do
- *    painel e, olhando para o chão, ir até o ponto marcado.
- *  - Segurar a tela (ou o botão A) = andar na direção do olhar. O direcional analógico de um controle também anda.
- *  - Volume +: alterna entre VR estéreo (lado a lado) e tela única.
+ * Tela única do app. O giroscópio fornece a orientação e o GPS fornece a translação estimada.
+ * O GPS não é adequado para precisão de sala, portanto o renderer filtra a precisão antes de mover.
  */
 public class MainActivity extends Activity {
-    private static final int CAMERA_PERMISSION_REQUEST = 7001;
+    private static final int LOCATION_PERMISSION_REQUEST = 7002;
     private GLSurfaceView surface;
     private HeadTracker tracker;
     private VrRenderer renderer;
-    private Session arSession;
-    private boolean userRequestedInstall = true;
+    private LocationManager locationManager;
+    private final LocationListener locationListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location location) {
+            renderer.setGpsLocation(location.getLatitude(), location.getLongitude(), location.getAccuracy());
+        }
+
+        @Override
+        public void onProviderEnabled(String provider) {
+        }
+
+        @Override
+        public void onProviderDisabled(String provider) {
+            Toast.makeText(MainActivity.this, "Ative o GPS para acompanhar o deslocamento.", Toast.LENGTH_LONG).show();
+        }
+
+        @Override
+        public void onStatusChanged(String provider, int status, Bundle extras) {
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,6 +81,7 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(surface);
+        locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
     }
 
     @Override
@@ -72,61 +89,57 @@ public class MainActivity extends Activity {
         super.onResume();
         enterImmersive();
         tracker.setDisplayRotation(getWindowManager().getDefaultDisplay().getRotation());
-        if (!startArCore()) {
-            tracker.start();
-        }
+        tracker.start();
+        startGps();
         surface.onResume();
     }
 
     @Override
     protected void onPause() {
-        if (arSession != null) {
-            arSession.pause();
-            renderer.setArSession(null);
-        }
+        stopGps();
         tracker.stop();
         surface.onPause();
         super.onPause();
     }
 
-    private boolean startArCore() {
+    private void startGps() {
         if (android.os.Build.VERSION.SDK_INT >= 23
-                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
-            return false;
+                && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_PERMISSION_REQUEST);
+            return;
         }
         try {
-            ArCoreApk.InstallStatus status = ArCoreApk.getInstance().requestInstall(this, userRequestedInstall);
-            if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
-                userRequestedInstall = false;
-                return false;
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                Toast.makeText(this, "Ative o GPS para acompanhar a caminhada.", Toast.LENGTH_LONG).show();
             }
-            if (arSession == null) {
-                arSession = new Session(this);
-                Config config = new Config(arSession);
-                config.setUpdateMode(Config.UpdateMode.LATEST_CAMERA_IMAGE);
-                arSession.configure(config);
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0.5f, locationListener);
+            Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (last != null) {
+                renderer.setGpsLocation(last.getLatitude(), last.getLongitude(), last.getAccuracy());
             }
-            arSession.resume();
-            renderer.setArSession(arSession);
-            return true;
-        } catch (Exception e) {
-            Toast.makeText(this, "ARCore indisponível; usando sensores: " + e.getClass().getSimpleName(),
-                    Toast.LENGTH_LONG).show();
-            return false;
+        } catch (SecurityException e) {
+            Toast.makeText(this, "Permissão de localização não concedida.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void stopGps() {
+        if (locationManager != null) {
+            try {
+                locationManager.removeUpdates(locationListener);
+            } catch (SecurityException ignored) {
+            }
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == CAMERA_PERMISSION_REQUEST
-                && (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED)) {
-            Toast.makeText(this, "A câmera é necessária para rastrear sua caminhada com ARCore.",
-                    Toast.LENGTH_LONG).show();
-        } else if (requestCode == CAMERA_PERMISSION_REQUEST) {
-            if (startArCore()) {
-                tracker.stop();
+        if (requestCode == LOCATION_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startGps();
+            } else {
+                Toast.makeText(this, "Sem localização, o deslocamento por GPS ficará desativado.", Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -172,7 +185,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Direcional analógico de um controle Bluetooth: anda pela sala. */
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
         if ((event.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK

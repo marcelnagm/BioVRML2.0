@@ -28,5 +28,4 @@ android {
 
 dependencies {
     implementation project(':core')
-    implementation 'com.google.ar:core:1.49.0'
 }

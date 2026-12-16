@@ -1,16 +1,9 @@
 package com.marcelnagm.biovrml.vr;
 
 import android.graphics.Bitmap;
-import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
-
-import com.google.ar.core.Camera;
-import com.google.ar.core.Frame;
-import com.google.ar.core.Pose;
-import com.google.ar.core.Session;
-import com.google.ar.core.TrackingState;
 
 import com.marcelnagm.biovrml.core.BodyModel;
 import com.marcelnagm.biovrml.core.HudState;
@@ -85,24 +78,23 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private final Vec3[] axes = new Vec3[3];
     private final List<Item> staticItems = new ArrayList<>();
     private final float[] mvpScratch = new float[16];
-    private volatile Session arSession;
-    private Session arTextureSession;
-    private int arCameraTexture;
-    private final float[] arPoseMatrix = new float[16];
-    private Pose arOriginPose;
-    private Vec3 arOriginRight;
-    private Vec3 arOriginBack;
-    private Vec3 arSceneRight;
-    private Vec3 arSceneBack;
-    private boolean arPoseWasTracked;
+    private final Object gpsLock = new Object();
+    private boolean gpsOriginSet;
+    private double gpsOriginLat;
+    private double gpsOriginLon;
+    private volatile Vec3 gpsOriginEye;
+    private volatile double gpsEastMeters;
+    private volatile double gpsNorthMeters;
+    private volatile boolean gpsHasFix;
+    private volatile float gpsAccuracyMeters = Float.POSITIVE_INFINITY;
 
     /** Toque mais longo que isto vira "andar" em vez de "clicar". */
     private static final long HOLD_TO_WALK_NS = 350_000_000L;
     private static final double WALK_SPEED = 1.3;    // m/s, segurando a tela
     private static final double STICK_SPEED = 1.6;   // m/s, direcional do controle
     private static final float STICK_DEADZONE = 0.2f;
-    /** Escala do rastreamento físico: 1 m real produz 1 m na sala virtual. */
-    private static final double AR_SCENE_SCALE = 1.0;
+    /** GPS é convertido em metros; o eixo X da sala está espelhado em relação ao eixo leste. */
+    private static final double GPS_MAX_ACCURACY_METERS = 30.0;
 
     private volatile boolean tapPending;
     private volatile boolean stereo = true;
@@ -125,13 +117,27 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         this.hudPainter = new HudPainter(fontScale);
     }
 
-    /** Liga/desliga a sessão ARCore no ciclo de vida da Activity. */
-    void setArSession(Session session) {
-        arSession = session;
-        if (session == null) {
-            arOriginPose = null;
-            arPoseWasTracked = false;
-            arTextureSession = null;
+    /** Recebe localização GPS e converte latitude/longitude em deslocamento local em metros. */
+    void setGpsLocation(double latitude, double longitude, float accuracyMeters) {
+        if (!Double.isFinite(latitude) || !Double.isFinite(longitude)
+                || Float.isNaN(accuracyMeters) || accuracyMeters > GPS_MAX_ACCURACY_METERS) {
+            return;
+        }
+        synchronized (gpsLock) {
+            if (!gpsOriginSet) {
+                gpsOriginLat = latitude;
+                gpsOriginLon = longitude;
+                gpsOriginEye = controller.eye();
+                gpsOriginSet = true;
+            }
+            double metersNorth = (latitude - gpsOriginLat) * 110540.0;
+            double metersEast = (longitude - gpsOriginLon) * 111320.0
+                    * Math.cos(Math.toRadians((latitude + gpsOriginLat) * 0.5));
+            // O ambiente foi espelhado horizontalmente: leste real mapeia para -X virtual.
+            gpsEastMeters = -metersEast;
+            gpsNorthMeters = metersNorth;
+            gpsAccuracyMeters = accuracyMeters;
+            gpsHasFix = true;
         }
     }
 
@@ -212,32 +218,6 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         hudTex = createTexture(hudBmp);
 
         buildStaticScene();
-        arCameraTexture = 0;
-        arTextureSession = null;
-        configureArCoreTexture();
-    }
-
-    /** Cria a textura OES e a associa à sessão; sem ela o ARCore pode não entregar frames de câmera. */
-    private void configureArCoreTexture() {
-        if (arCameraTexture == 0) {
-            int[] texture = new int[1];
-            GLES20.glGenTextures(1, texture, 0);
-            arCameraTexture = texture[0];
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, arCameraTexture);
-            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                    GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
-            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                    GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
-            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                    GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
-            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-                    GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
-        }
-        Session session = arSession;
-        if (session != null && arTextureSession != session) {
-            session.setCameraTextureName(arCameraTexture);
-            arTextureSession = session;
-        }
     }
 
     private static int createTexture(Bitmap bmp) {
@@ -262,23 +242,23 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         double cx = (Room.MIN_X + Room.MAX_X) / 2, cz = (Room.MIN_Z + Room.MAX_Z) / 2;
         double w = Room.MAX_X - Room.MIN_X, d = Room.MAX_Z - Room.MIN_Z;
         double h = Room.CEILING_Y - Room.FLOOR_Y, cy = (Room.CEILING_Y + Room.FLOOR_Y) / 2;
-        staticItems.add(boxItem(new Vec3(cx, Room.FLOOR_Y - 0.01, cz), new Vec3(w + 2 * t, 0.02, d + 2 * t), 0x8D99A3));
-        staticItems.add(boxItem(new Vec3(cx, Room.CEILING_Y + t / 2, cz), new Vec3(w + 2 * t, t, d + 2 * t), 0xECEFF1));
-        staticItems.add(boxItem(new Vec3(Room.MIN_X - t / 2, cy, cz), new Vec3(t, h, d + 2 * t), 0xCFD8DC));
-        staticItems.add(boxItem(new Vec3(Room.MAX_X + t / 2, cy, cz), new Vec3(t, h, d + 2 * t), 0xCFD8DC));
-        staticItems.add(boxItem(new Vec3(cx, cy, Room.MIN_Z - t / 2), new Vec3(w, h, t), 0xB0BEC5));
-        staticItems.add(boxItem(new Vec3(cx, cy, Room.MAX_Z + t / 2), new Vec3(w, h, t), 0xB0BEC5));
+        staticItems.add(roomBoxItem(new Vec3(cx, Room.FLOOR_Y - 0.01, cz), new Vec3(w + 2 * t, 0.02, d + 2 * t), 0x8D99A3));
+        staticItems.add(roomBoxItem(new Vec3(cx, Room.CEILING_Y + t / 2, cz), new Vec3(w + 2 * t, t, d + 2 * t), 0xECEFF1));
+        staticItems.add(roomBoxItem(new Vec3(Room.MIN_X - t / 2, cy, cz), new Vec3(t, h, d + 2 * t), 0xCFD8DC));
+        staticItems.add(roomBoxItem(new Vec3(Room.MAX_X + t / 2, cy, cz), new Vec3(t, h, d + 2 * t), 0xCFD8DC));
+        staticItems.add(roomBoxItem(new Vec3(cx, cy, Room.MIN_Z - t / 2), new Vec3(w, h, t), 0xB0BEC5));
+        staticItems.add(roomBoxItem(new Vec3(cx, cy, Room.MAX_Z + t / 2), new Vec3(w, h, t), 0xB0BEC5));
         // Referências para se orientar ao andar: uma porta na parede dos pés e uma janela na parede esquerda.
-        staticItems.add(boxItem(new Vec3(1.5, Room.FLOOR_Y + 1.0, Room.MAX_Z - 0.02), new Vec3(0.90, 2.0, 0.04), 0x8D6E63));
-        staticItems.add(boxItem(new Vec3(Room.MIN_X + 0.02, 0.9, 1.5), new Vec3(0.04, 1.0, 1.4), 0xBBDEFB));
+        staticItems.add(roomBoxItem(new Vec3(1.5, Room.FLOOR_Y + 1.0, Room.MAX_Z - 0.02), new Vec3(0.90, 2.0, 0.04), 0x8D6E63));
+        staticItems.add(roomBoxItem(new Vec3(Room.MIN_X + 0.02, 0.9, 1.5), new Vec3(0.04, 1.0, 1.4), 0xBBDEFB));
 
         // Maca e pernas da maca (topo da maca em y = 0).
-        staticItems.add(boxItem(new Vec3(0, -0.03, 0.55), new Vec3(0.80, 0.06, 2.00), 0xEFF3F6));
+        staticItems.add(roomBoxItem(new Vec3(0, -0.03, 0.55), new Vec3(0.80, 0.06, 2.00), 0xEFF3F6));
         double[] lx = {-0.33, 0.33};
         double[] lz = {-0.35, 1.45};
         for (double x : lx) {
             for (double z : lz) {
-                staticItems.add(boxItem(new Vec3(x, -0.455, z), new Vec3(0.06, 0.79, 0.06), 0x90A4AE));
+                staticItems.add(roomBoxItem(new Vec3(x, -0.455, z), new Vec3(0.06, 0.79, 0.06), 0x90A4AE));
             }
         }
 
@@ -308,6 +288,11 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         return new Item(box, center, new Vec3(size.x, 0, 0), new Vec3(0, size.y, 0), new Vec3(0, 0, size.z), rgb);
     }
 
+    /** Espelha somente a sala e seus objetos; o paciente permanece nas coordenadas originais. */
+    private Item roomBoxItem(Vec3 center, Vec3 size, int rgb) {
+        return boxItem(new Vec3(-center.x, center.y, center.z), size, rgb);
+    }
+
     private Item sphereItem(Vec3 c, double r, int rgb) {
         return new Item(sphere, c, new Vec3(r, 0, 0), new Vec3(0, r, 0), new Vec3(0, 0, r), rgb);
     }
@@ -326,11 +311,9 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         double dt = lastFrameNs == 0 ? 0 : Math.min(0.1, (now - lastFrameNs) / 1e9);
         lastFrameNs = now;
 
-        configureArCoreTexture();
-        if (!updateArPose()) {
-            tracker.getAxes(axes);
-            applyLocomotion(dt, now);
-        }
+        tracker.getAxes(axes);
+        applyGpsMovement();
+        applyLocomotion(dt, now);
         Vec3 eye = controller.eye();
         Ray gaze = new Ray(eye, axes[2].scale(-1));
         controller.update(gaze);
@@ -343,8 +326,6 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             // Botão "Ir para": já chega olhando para o paciente.
             Vec3 h = controller.station().heading;
             tracker.recenter(h.x, h.z);
-            // A nova estação define uma nova origem lógica para o espaço físico.
-            arOriginPose = null;
             tracker.getAxes(axes);
         }
         if (controller.eye() != eye) {   // teleporte ou atalho moveram o examinador
@@ -381,66 +362,13 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         }
     }
 
-    /** Converte a pose ARCore para a origem e os eixos fixos da sala. */
-    private boolean updateArPose() {
-        Session session = arSession;
-        if (session == null) {
-            return false;
+    /** Aplica a posição GPS filtrada; a orientação continua vindo exclusivamente do giroscópio. */
+    private void applyGpsMovement() {
+        if (!gpsHasFix || gpsOriginEye == null) {
+            return;
         }
-        try {
-            Frame frame = session.update();
-            Camera camera = frame.getCamera();
-            if (camera.getTrackingState() != TrackingState.TRACKING) {
-                // Mantém a última pose válida; não troca bruscamente para o giroscópio.
-                return arPoseWasTracked;
-            }
-            Pose pose = camera.getPose();
-            pose.toMatrix(arPoseMatrix, 0);
-            Vec3 worldRight = matrixAxis(0);
-            Vec3 worldUp = matrixAxis(1);
-            Vec3 worldBack = matrixAxis(2);
-            if (arOriginPose == null) {
-                arOriginPose = pose;
-                arOriginRight = worldRight;
-                arOriginBack = worldBack;
-                Vec3 forward = controller.station().heading.normalized();
-                arSceneBack = forward.scale(-1);
-                arSceneRight = arSceneBack.cross(Vec3.UP).normalized();
-            }
-            Vec3 delta = poseToVec(pose).sub(poseToVec(arOriginPose));
-            Vec3 sceneDelta = arSceneRight.scale(delta.dot(arOriginRight) * AR_SCENE_SCALE)
-                    .add(arSceneBack.scale(delta.dot(arOriginBack) * AR_SCENE_SCALE))
-                    .add(Vec3.UP.scale(delta.y * AR_SCENE_SCALE));
-            // Rebase a cada quadro para não reaplicar o mesmo deslocamento.
-            if (controller.setTrackedEye(controller.eye().add(sceneDelta))) {
-                arOriginPose = pose;
-                arOriginRight = worldRight;
-                arOriginBack = worldBack;
-            }
-            axes[0] = mapArVector(worldRight);
-            axes[1] = mapArVector(worldUp);
-            axes[2] = mapArVector(worldBack);
-            arPoseWasTracked = true;
-            return true;
-        } catch (Throwable ignored) {
-            return arPoseWasTracked;
-        }
-    }
-
-    private Vec3 matrixAxis(int column) {
-        int i = column * 4;
-        return new Vec3(arPoseMatrix[i], arPoseMatrix[i + 1], arPoseMatrix[i + 2]).normalized();
-    }
-
-    private static Vec3 poseToVec(Pose pose) {
-        float[] t = pose.getTranslation();
-        return new Vec3(t[0], t[1], t[2]);
-    }
-
-    private Vec3 mapArVector(Vec3 world) {
-        return arSceneRight.scale(world.dot(arOriginRight))
-                .add(Vec3.UP.scale(world.y))
-                .add(arSceneBack.scale(world.dot(arOriginBack))).normalized();
+        Vec3 target = gpsOriginEye.add(new Vec3(gpsEastMeters, 0, gpsNorthMeters));
+        controller.setTrackedEye(target);
     }
 
     /**
