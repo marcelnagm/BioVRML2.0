@@ -124,6 +124,20 @@ public final class TrainingController {
         return eye;
     }
 
+    /** Atualiza a posição obtida por rastreamento espacial, mantendo-a dentro da sala. */
+    public boolean setTrackedEye(Vec3 trackedEye) {
+        if (trackedEye == null || !Room.isWalkable(trackedEye.x, trackedEye.z)) {
+            return false;
+        }
+        if (eye.distance(trackedEye) < 1e-4) {
+            return true;
+        }
+        eye = new Vec3(trackedEye.x, trackedEye.y, trackedEye.z);
+        refreshAnchor();
+        hudDirty = true;
+        return true;
+    }
+
     /** O olhar está sobre um ponto do piso onde dá para ir (tocar teleporta). */
     public boolean hoverFloor() {
         return hoverFloor;

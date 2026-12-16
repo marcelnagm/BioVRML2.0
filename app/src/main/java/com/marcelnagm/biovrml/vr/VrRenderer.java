@@ -5,6 +5,12 @@ import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
 
+import com.google.ar.core.Camera;
+import com.google.ar.core.Frame;
+import com.google.ar.core.Pose;
+import com.google.ar.core.Session;
+import com.google.ar.core.TrackingState;
+
 import com.marcelnagm.biovrml.core.BodyModel;
 import com.marcelnagm.biovrml.core.HudState;
 import com.marcelnagm.biovrml.core.Lead;
@@ -78,6 +84,13 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private final Vec3[] axes = new Vec3[3];
     private final List<Item> staticItems = new ArrayList<>();
     private final float[] mvpScratch = new float[16];
+    private volatile Session arSession;
+    private final float[] arPoseMatrix = new float[16];
+    private Pose arOriginPose;
+    private Vec3 arOriginRight;
+    private Vec3 arOriginBack;
+    private Vec3 arSceneRight;
+    private Vec3 arSceneBack;
 
     /** Toque mais longo que isto vira "andar" em vez de "clicar". */
     private static final long HOLD_TO_WALK_NS = 350_000_000L;
@@ -104,6 +117,14 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     VrRenderer(HeadTracker tracker, float fontScale) {
         this.tracker = tracker;
         this.hudPainter = new HudPainter(fontScale);
+    }
+
+    /** Liga/desliga a sessão ARCore no ciclo de vida da Activity. */
+    void setArSession(Session session) {
+        arSession = session;
+        if (session == null) {
+            arOriginPose = null;
+        }
     }
 
     /** Dedo (ou botão do Cardboard/controle) desceu. */
@@ -271,8 +292,10 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         double dt = lastFrameNs == 0 ? 0 : Math.min(0.1, (now - lastFrameNs) / 1e9);
         lastFrameNs = now;
 
-        tracker.getAxes(axes);
-        applyLocomotion(dt, now);
+        if (!updateArPose()) {
+            tracker.getAxes(axes);
+            applyLocomotion(dt, now);
+        }
         Vec3 eye = controller.eye();
         Ray gaze = new Ray(eye, axes[2].scale(-1));
         controller.update(gaze);
@@ -285,6 +308,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             // Botão "Ir para": já chega olhando para o paciente.
             Vec3 h = controller.station().heading;
             tracker.recenter(h.x, h.z);
+            // A nova estação define uma nova origem lógica para o espaço físico.
+            arOriginPose = null;
             tracker.getAxes(axes);
         }
         if (controller.eye() != eye) {   // teleporte ou atalho moveram o examinador
@@ -319,6 +344,65 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             vp = Mat4.multiply(proj, Mat4.view(right, up, back, eye));
             drawScene(gaze, right, up, back);
         }
+    }
+
+    /** Converte a pose ARCore para a origem e os eixos fixos da sala. */
+    private boolean updateArPose() {
+        Session session = arSession;
+        if (session == null) {
+            return false;
+        }
+        try {
+            Frame frame = session.update();
+            Camera camera = frame.getCamera();
+            if (camera.getTrackingState() != TrackingState.TRACKING) {
+                return false;
+            }
+            Pose pose = camera.getPose();
+            pose.toMatrix(arPoseMatrix, 0);
+            Vec3 worldRight = matrixAxis(0);
+            Vec3 worldUp = matrixAxis(1);
+            Vec3 worldBack = matrixAxis(2);
+            if (arOriginPose == null) {
+                arOriginPose = pose;
+                arOriginRight = worldRight;
+                arOriginBack = worldBack;
+                Vec3 forward = controller.station().heading.normalized();
+                arSceneBack = forward.scale(-1);
+                arSceneRight = arSceneBack.cross(Vec3.UP).normalized();
+            }
+            Vec3 delta = poseToVec(pose).sub(poseToVec(arOriginPose));
+            Vec3 sceneDelta = arSceneRight.scale(delta.dot(arOriginRight))
+                    .add(arSceneBack.scale(delta.dot(arOriginBack)));
+            // Rebase a cada quadro para não reaplicar o mesmo deslocamento.
+            if (controller.setTrackedEye(controller.eye().add(sceneDelta))) {
+                arOriginPose = pose;
+                arOriginRight = worldRight;
+                arOriginBack = worldBack;
+            }
+            axes[0] = mapArVector(worldRight);
+            axes[1] = mapArVector(worldUp);
+            axes[2] = mapArVector(worldBack);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private Vec3 matrixAxis(int column) {
+        int i = column * 4;
+        return new Vec3(arPoseMatrix[i], arPoseMatrix[i + 1], arPoseMatrix[i + 2]).normalized();
+    }
+
+    private static Vec3 poseToVec(Pose pose) {
+        float[] t = pose.getTranslation();
+        return new Vec3(t[0], t[1], t[2]);
+    }
+
+    private Vec3 mapArVector(Vec3 world) {
+        return arSceneRight.scale(world.dot(arOriginRight))
+                .add(Vec3.UP.scale(world.y))
+                .add(arSceneBack.scale(world.dot(arOriginBack))).normalized();
     }
 
     /**
