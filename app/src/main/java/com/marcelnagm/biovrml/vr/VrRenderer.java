@@ -335,7 +335,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         Vec3 reticlePos = gaze.origin.add(gaze.dir.scale(dist - 0.01));
         boolean active = controller.hoverLead() != null || controller.hoverButton() != null;
         float k = 1f;
-        drawBillboard(LabelAtlas.uvRect(LabelAtlas.RETICLE), reticlePos, 0.050 * dist * (active ? 1.25 : 1.0),
+        drawBillboard(LabelAtlas.uvRect(LabelAtlas.RETICLE), reticlePos, 0.200 * dist * (active ? 1.25 : 1.0),
                 right, up, back, k);
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
 

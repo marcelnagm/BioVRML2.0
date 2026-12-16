@@ -15,6 +15,11 @@ import java.util.List;
  */
 public final class BodyModel {
 
+    /** Espelhamento horizontal solicitado para a visualização do paciente. */
+    private static double mirrorX(double x) {
+        return -x;
+    }
+
     public interface Part {
         double sdf(Vec3 p);
     }
@@ -104,27 +109,27 @@ public final class BodyModel {
 
     private void buildParts() {
         parts.add(new EllipticCylinder(0, TORSO_CY, TORSO_A, TORSO_B, TORSO_Z0, TORSO_Z1));
-        parts.add(new Capsule(new Vec3(0, 0.085, -0.12), new Vec3(0, 0.085, 0.0), 0.055));   // pescoço
+        parts.add(new Capsule(new Vec3(mirrorX(0), 0.085, -0.12), new Vec3(mirrorX(0), 0.085, 0.0), 0.055));   // pescoço
         Vec3 head = new Vec3(0, 0.10, -0.25);
         parts.add(new Capsule(head, head, 0.095));                                            // cabeça
-        parts.add(new Capsule(new Vec3(-0.20, 0.07, 0.01), new Vec3(0.20, 0.07, 0.01), 0.05)); // ombros
+        parts.add(new Capsule(new Vec3(mirrorX(-0.20), 0.07, 0.01), new Vec3(mirrorX(0.20), 0.07, 0.01), 0.05)); // ombros
         for (int i = 0; i < 2; i++) {
             double s = i == 0 ? -1 : 1;
-            parts.add(new Capsule(new Vec3(s * 0.225, 0.040, 0.02), new Vec3(s * 0.235, 0.040, 0.30), 0.040)); // braço
-            parts.add(new Capsule(new Vec3(s * 0.235, 0.040, 0.30), new Vec3(s * 0.245, 0.032, 0.55), 0.032)); // antebraço
-            parts.add(new Capsule(new Vec3(s * 0.250, 0.025, 0.57), new Vec3(s * 0.255, 0.025, 0.65), 0.025)); // mão
-            parts.add(new Capsule(new Vec3(s * 0.085, 0.075, 0.60), new Vec3(s * 0.090, 0.070, 1.00), 0.075)); // coxa
-            parts.add(new Capsule(new Vec3(s * 0.090, 0.050, 1.00), new Vec3(s * 0.090, 0.050, 1.33), 0.050)); // perna
-            parts.add(new Capsule(new Vec3(s * 0.090, 0.035, 1.36), new Vec3(s * 0.090, 0.035, 1.44), 0.040)); // pé
+            parts.add(new Capsule(new Vec3(mirrorX(s * 0.225), 0.040, 0.02), new Vec3(mirrorX(s * 0.235), 0.040, 0.30), 0.040)); // braço
+            parts.add(new Capsule(new Vec3(mirrorX(s * 0.235), 0.040, 0.30), new Vec3(mirrorX(s * 0.245), 0.032, 0.55), 0.032)); // antebraço
+            parts.add(new Capsule(new Vec3(mirrorX(s * 0.250), 0.025, 0.57), new Vec3(mirrorX(s * 0.255), 0.025, 0.65), 0.025)); // mão
+            parts.add(new Capsule(new Vec3(mirrorX(s * 0.085), 0.075, 0.60), new Vec3(mirrorX(s * 0.090), 0.070, 1.00), 0.075)); // coxa
+            parts.add(new Capsule(new Vec3(mirrorX(s * 0.090), 0.050, 1.00), new Vec3(mirrorX(s * 0.090), 0.050, 1.33), 0.050)); // perna
+            parts.add(new Capsule(new Vec3(mirrorX(s * 0.090), 0.035, 1.36), new Vec3(mirrorX(s * 0.090), 0.035, 1.44), 0.040)); // pé
         }
     }
 
     private void buildTargets() {
         // Membros: face superior do antebraço (punho) e da perna (tornozelo).
-        targets.put(Lead.LA, dropOnto(0.2438, 0.52));
-        targets.put(Lead.RA, dropOnto(-0.2438, 0.52));
-        targets.put(Lead.LL, dropOnto(0.090, 1.28));
-        targets.put(Lead.RL, dropOnto(-0.090, 1.28));
+        targets.put(Lead.LA, dropOnto(mirrorX(0.2438), 0.52));
+        targets.put(Lead.RA, dropOnto(mirrorX(-0.2438), 0.52));
+        targets.put(Lead.LL, dropOnto(mirrorX(0.090), 1.28));
+        targets.put(Lead.RL, dropOnto(mirrorX(-0.090), 1.28));
 
         // Precordiais, posicionadas por comprimento de arco a partir da linha média do esterno.
         // V1: 4º EIC, borda esternal direita.   V2: 4º EIC, borda esternal esquerda.
@@ -168,7 +173,7 @@ public final class BodyModel {
             acc += Math.sqrt(ca * ca + sb * sb) * dt;
             t += dt;
         }
-        return new Vec3(sign * TORSO_A * Math.sin(t), TORSO_CY + TORSO_B * Math.cos(t), z);
+        return new Vec3(mirrorX(sign * TORSO_A * Math.sin(t)), TORSO_CY + TORSO_B * Math.cos(t), z);
     }
 
     public List<Part> parts() {
