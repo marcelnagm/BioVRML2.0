@@ -51,11 +51,11 @@ final class LabelAtlas {
         // Mira de alto contraste: preto externo, amarelo interno e ponto central preto.
         float rx = (RETICLE % COLS) * CELL, ry = (RETICLE / COLS) * CELL;
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(18);
+        p.setStrokeWidth(16);
         p.setColor(0xFF000000);
         c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 42, p);
-        p.setStrokeWidth(10);
-        p.setColor(0xFFFFFF00);
+        p.setStrokeWidth(9);
+        p.setColor(0xFFB8860B);
         c.drawCircle(rx + CELL / 2f, ry + CELL / 2f, 42, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFF000000);
