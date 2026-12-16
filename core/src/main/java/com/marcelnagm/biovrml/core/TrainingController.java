@@ -48,7 +48,7 @@ public final class TrainingController {
     }
 
     public static final double TRAY_LENGTH = 0.60;
-    public static final double HUD_WIDTH = 1.85, HUD_HEIGHT = 1.20;
+    public static final double HUD_WIDTH = 2.775, HUD_HEIGHT = 1.80;
     private static final double PICK_RADIUS = 0.035;
     private static final double MAX_BODY_DIST = 4.0;
 
