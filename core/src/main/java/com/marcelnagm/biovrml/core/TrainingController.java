@@ -271,7 +271,7 @@ public final class TrainingController {
         if (electrodeSelectionEnabled && hoverButton == null && tHud == Double.MAX_VALUE) {
             double best = PICK_RADIUS;
             for (Lead l : Lead.values()) {
-                if (l == held) {
+                if (l == held || isCorrectlyPlaced(l)) {
                     continue;
                 }
                 Vec3 pos = electrode(l).position;
@@ -286,7 +286,7 @@ public final class TrainingController {
             }
         }
 
-        // Chão: só vale se nada mais (corpo, painel, eletrodo) estiver sob o olhar mais perto.
+    // Chão: só vale se nada mais (corpo, painel, eletrodo) estiver sob o olhar mais perto.
         floorPoint = null;
         hoverFloor = false;
         if (hoverButton == null && hoverLead == null && !crossesTray(gaze)) {
@@ -326,6 +326,12 @@ public final class TrainingController {
             lastHeld = held;
             lastHoverFloor = hoverFloor;
         }
+    }
+
+    /** Eletrodo correto fica travado para não ser removido acidentalmente. */
+    private boolean isCorrectlyPlaced(Lead lead) {
+        return session.isPlaced(lead)
+                && session.status(lead).state == LeadStatus.State.CORRECT;
     }
 
     /** Largura da bandeja (m); o comprimento é TRAY_LENGTH + 0,08. Usado também para desenhá-la. */

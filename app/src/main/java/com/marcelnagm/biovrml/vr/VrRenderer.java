@@ -87,6 +87,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private volatile double gpsNorthMeters;
     private volatile boolean gpsHasFix;
     private volatile float gpsAccuracyMeters = Float.POSITIVE_INFINITY;
+    private Vec3 gpsForward;
 
     /** Toque mais longo que isto vira "andar" em vez de "clicar". */
     private static final long HOLD_TO_WALK_NS = 350_000_000L;
@@ -95,6 +96,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private static final float STICK_DEADZONE = 0.2f;
     /** GPS é convertido em metros; o eixo X da sala está espelhado em relação ao eixo leste. */
     private static final double GPS_MAX_ACCURACY_METERS = 30.0;
+    /** Eleva a câmera para uma visão aproximadamente 1 m acima do ponto padrão do peito. */
+    private static final double CAMERA_HEIGHT_OFFSET = 1.0;
 
     private volatile boolean tapPending;
     private volatile boolean stereo = true;
@@ -314,7 +317,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         tracker.getAxes(axes);
         applyGpsMovement();
         applyLocomotion(dt, now);
-        Vec3 eye = controller.eye();
+        Vec3 baseEye = controller.eye();
+        Vec3 eye = cameraEye(baseEye);
         Ray gaze = new Ray(eye, axes[2].scale(-1));
         controller.update(gaze);
 
@@ -328,8 +332,9 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             tracker.recenter(h.x, h.z);
             tracker.getAxes(axes);
         }
-        if (controller.eye() != eye) {   // teleporte ou atalho moveram o examinador
-            eye = controller.eye();
+        if (controller.eye() != baseEye) {   // teleporte ou atalho moveram o examinador
+            baseEye = controller.eye();
+            eye = cameraEye(baseEye);
             gaze = new Ray(eye, axes[2].scale(-1));
             controller.update(gaze);
         }
@@ -367,8 +372,22 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         if (!gpsHasFix || gpsOriginEye == null) {
             return;
         }
-        Vec3 target = gpsOriginEye.add(new Vec3(gpsEastMeters, 0, gpsNorthMeters));
+        if (gpsForward == null) {
+            Vec3 forward = axes[2].scale(-1);
+            gpsForward = new Vec3(forward.x, 0, forward.z).normalized();
+        }
+        Vec3 delta = new Vec3(gpsEastMeters, 0, gpsNorthMeters);
+        // Não avança em direção ao painel/paciente; permite apenas lateral e recuo.
+        double forwardDistance = delta.dot(gpsForward);
+        if (forwardDistance > 0) {
+            delta = delta.sub(gpsForward.scale(forwardDistance));
+        }
+        Vec3 target = gpsOriginEye.add(delta);
         controller.setTrackedEye(target);
+    }
+
+    private static Vec3 cameraEye(Vec3 baseEye) {
+        return baseEye.add(Vec3.UP.scale(CAMERA_HEIGHT_OFFSET));
     }
 
     /**
