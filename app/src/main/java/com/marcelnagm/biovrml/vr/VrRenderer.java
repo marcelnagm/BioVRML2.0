@@ -1,6 +1,7 @@
 package com.marcelnagm.biovrml.vr;
 
 import android.graphics.Bitmap;
+import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
@@ -85,6 +86,8 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private final List<Item> staticItems = new ArrayList<>();
     private final float[] mvpScratch = new float[16];
     private volatile Session arSession;
+    private Session arTextureSession;
+    private int arCameraTexture;
     private final float[] arPoseMatrix = new float[16];
     private Pose arOriginPose;
     private Vec3 arOriginRight;
@@ -128,6 +131,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         if (session == null) {
             arOriginPose = null;
             arPoseWasTracked = false;
+            arTextureSession = null;
         }
     }
 
@@ -208,6 +212,32 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         hudTex = createTexture(hudBmp);
 
         buildStaticScene();
+        arCameraTexture = 0;
+        arTextureSession = null;
+        configureArCoreTexture();
+    }
+
+    /** Cria a textura OES e a associa à sessão; sem ela o ARCore pode não entregar frames de câmera. */
+    private void configureArCoreTexture() {
+        if (arCameraTexture == 0) {
+            int[] texture = new int[1];
+            GLES20.glGenTextures(1, texture, 0);
+            arCameraTexture = texture[0];
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, arCameraTexture);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
+                    GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
+                    GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
+                    GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
+                    GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        }
+        Session session = arSession;
+        if (session != null && arTextureSession != session) {
+            session.setCameraTextureName(arCameraTexture);
+            arTextureSession = session;
+        }
     }
 
     private static int createTexture(Bitmap bmp) {
@@ -296,6 +326,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         double dt = lastFrameNs == 0 ? 0 : Math.min(0.1, (now - lastFrameNs) / 1e9);
         lastFrameNs = now;
 
+        configureArCoreTexture();
         if (!updateArPose()) {
             tracker.getAxes(axes);
             applyLocomotion(dt, now);
