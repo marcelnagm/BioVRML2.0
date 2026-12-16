@@ -1,6 +1,8 @@
 package com.marcelnagm.biovrml.vr;
 
 import android.app.Activity;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.InputDevice;
@@ -11,6 +13,9 @@ import android.view.WindowManager;
 import android.widget.Toast;
 
 import com.marcelnagm.biovrml.R;
+import com.google.ar.core.ArCoreApk;
+import com.google.ar.core.Config;
+import com.google.ar.core.Session;
 
 /**
  * Tela única do app. Controles:
@@ -20,9 +25,12 @@ import com.marcelnagm.biovrml.R;
  *  - Volume +: alterna entre VR estéreo (lado a lado) e tela única.
  */
 public class MainActivity extends Activity {
+    private static final int CAMERA_PERMISSION_REQUEST = 7001;
     private GLSurfaceView surface;
     private HeadTracker tracker;
     private VrRenderer renderer;
+    private Session arSession;
+    private boolean userRequestedInstall = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,15 +72,63 @@ public class MainActivity extends Activity {
         super.onResume();
         enterImmersive();
         tracker.setDisplayRotation(getWindowManager().getDefaultDisplay().getRotation());
+        if (!startArCore()) {
+            tracker.start();
+        }
         surface.onResume();
-        tracker.start();
     }
 
     @Override
     protected void onPause() {
+        if (arSession != null) {
+            arSession.pause();
+            renderer.setArSession(null);
+        }
         tracker.stop();
         surface.onPause();
         super.onPause();
+    }
+
+    private boolean startArCore() {
+        if (android.os.Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+            return false;
+        }
+        try {
+            ArCoreApk.InstallStatus status = ArCoreApk.getInstance().requestInstall(this, userRequestedInstall);
+            if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
+                userRequestedInstall = false;
+                return false;
+            }
+            if (arSession == null) {
+                arSession = new Session(this);
+                Config config = new Config(arSession);
+                config.setUpdateMode(Config.UpdateMode.LATEST_CAMERA_IMAGE);
+                arSession.configure(config);
+            }
+            arSession.resume();
+            renderer.setArSession(arSession);
+            return true;
+        } catch (Exception e) {
+            Toast.makeText(this, "ARCore indisponível; usando sensores: " + e.getClass().getSimpleName(),
+                    Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_PERMISSION_REQUEST
+                && (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED)) {
+            Toast.makeText(this, "A câmera é necessária para rastrear sua caminhada com ARCore.",
+                    Toast.LENGTH_LONG).show();
+        } else if (requestCode == CAMERA_PERMISSION_REQUEST) {
+            if (startArCore()) {
+                tracker.stop();
+            }
+        }
     }
 
     @Override
