@@ -40,7 +40,7 @@ suavizados. Se o sinal for ruim, use as outras formas de se deslocar (todas bloq
 
 **Regras de movimento:** o examinador só anda **para os lados ou para trás** (não se aproxima do paciente andando;
 para chegar perto use o teleporte ou o botão "Ir para"), e **não passa para trás do painel** (limites de 1,6 m para cada
-lado do eixo da maca e 1,1 m além da cabeça). A câmera fica 1 m mais alta (olhos a 1,75 m do topo da maca) para uma
+lado do eixo da maca e 1,1 m além da cabeça). A câmera fica 0,5 m mais alta que o original (olhos a 1,25 m do topo da maca) para uma
 visão de cima do tórax.
 
 **Eletrodo correto fica fixo:** ao ser colocado na posição correta (e com o resultado à vista: Guiado, Treino ou Prova
