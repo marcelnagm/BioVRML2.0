@@ -47,7 +47,7 @@ depois de "Verificar") ele é travado e não pode mais ser pego, para não atrap
   Com um eletrodo na mão, você teleporta e continua segurando.
 - **Caminhar:** **segure a tela** (ou o botão A) para andar na direção do olhar, na horizontal; solte para parar.
 - **Controle Bluetooth:** o direcional analógico anda para frente/trás e de lado.
-- **Ir para** (botão do painel): atalho que leva ao próximo ponto de vista (lado direito → lateral esquerda → pés)
+- **Ir para** (botão do painel): atalho que leva ao próximo ponto de vista (lado esquerdo → lado direito → pés)
   já olhando para o paciente.
 
 A bandeja de eletrodos e o painel ficam do lado da maca em que você está e se reposicionam quando você troca de lado;
@@ -107,8 +107,7 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.
   Isso vale também para a locomoção (teleporte, caminhar segurando o toque, direcional): a lógica está no núcleo e testada;
   a sensação de conforto ao andar em VR ainda precisam ser avaliadas num aparelho.
-- Os rótulos das estações ("Lado direito" / "Lateral esquerda") seguem a posição na cena; com o paciente espelhado,
-  podem não coincidir com o lado anatômico do paciente.
+- Os rótulos das estações ("Lado esquerdo" / "Lado direito") seguem o lado anatômico do paciente (que está espelhado na cena).
   Falta: gerar o APK, testar num aparelho/emulador e ajustar conforto (altura dos olhos, tamanhos).
 - Sem correção de distorção das lentes: a imagem é lado a lado simples. Para óculos Cardboard com boa qualidade,
   o próximo passo é integrar o SDK do Cardboard ou OpenXR.
