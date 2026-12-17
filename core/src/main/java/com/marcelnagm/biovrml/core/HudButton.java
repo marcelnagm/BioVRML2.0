@@ -6,5 +6,6 @@ public enum HudButton {
     MODE,
     LEVEL,
     STATION,
-    VERIFY
+    VERIFY,
+    ECG_VIEW
 }

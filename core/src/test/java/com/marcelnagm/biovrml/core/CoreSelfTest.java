@@ -350,16 +350,16 @@ public final class CoreSelfTest {
         }
         check(e.x <= Room.MAX_X - Room.WALL_MARGIN + 1e-9, "não atravessou a parede: x=" + e.x);
 
-        // Contornar a maca pela cabeceira: sempre livre, chega do outro lado
+        // Contornar a maca pela cabeceira, pelo corredor entre a cabeça da maca e o aparelho de ECG (z = -0.575)
         e = p;
-        for (int i = 0; i < 24; i++) {
-            e = Room.slide(e, 0, -0.05);   // até z = -0.95
+        for (int i = 0; i < 33; i++) {
+            e = Room.slide(e, 0, -0.025);   // até z = -0.575
         }
         for (int i = 0; i < 36; i++) {
             e = Room.slide(e, 0.05, 0);    // até x = 1.25
         }
-        for (int i = 0; i < 24; i++) {
-            e = Room.slide(e, 0, 0.05);    // de volta a z = 0.25
+        for (int i = 0; i < 33; i++) {
+            e = Room.slide(e, 0, 0.025);   // de volta a z = 0.25
         }
         check(Math.abs(e.x - 1.25) < 1e-6 && Math.abs(e.z - 0.25) < 1e-6, "contornou a maca pela cabeceira: " + e);
 
@@ -474,7 +474,7 @@ public final class CoreSelfTest {
         check(!c.teleportTo(new Vec3(9, Room.FLOOR_Y, 0)), "não teleporta para fora da sala");
 
         // O painel fica de frente para o examinador e dá para apertar seus botões de qualquer ponto da sala
-        double[][] spots = {{-1.6, 1.0}, {1.6, -1.0}, {1.5, 3.0}, {0, 3.5}, {-1.5, 3.5}, {1.6, -1.1}, {-0.55, -1.0}, {0.9, 1.0}};
+        double[][] spots = {{-1.6, 1.0}, {1.6, -1.0}, {1.5, 3.0}, {0, 3.5}, {-1.5, 3.5}, {1.6, -1.1}, {-1.40, -0.60}, {0.9, 1.0}};
         for (double[] s : spots) {
             Vec3 floor = new Vec3(s[0], Room.FLOOR_Y, s[1]);
             if (!c.teleportTo(floor)) {
@@ -574,7 +574,9 @@ public final class CoreSelfTest {
         TrainingController c = new TrainingController(body);
         check(c.traySlot(Lead.V1).y > 0.2, "suporte dos conectores elevado em 25 cm: " + c.traySlot(Lead.V1).y);
         check(!Room.isWalkable(EcgMachine.CX, EcgMachine.CZ), "não dá para entrar no aparelho de ECG");
-        check(Room.isWalkable(-0.50, -0.60), "dá para passar entre a maca e o aparelho");
+        check(Room.isWalkable(-0.50, -0.58), "dá para passar entre a maca e o aparelho");
+        check(EcgMachine.FRONT_Z > EcgMachine.CZ && EcgMachine.UNIT_HALF_X > EcgMachine.UNIT_HALF_Z * 2,
+                "aparelho perpendicular à maca: largo em x, tela voltada para +z");
         check(c.ecgSignal() == EcgSignal.Kind.OFF, "ECG começa desligado");
 
         Vec3 eye = c.eye();
@@ -617,6 +619,15 @@ public final class CoreSelfTest {
         c.update(new Ray(eye, b.sub(eye)));
         c.tap();
         check(!c.ecg().isOn() && c.ecgSignal() == EcgSignal.Kind.OFF, "desliga pelo botão");
+
+        // Botão "Olhar o ECG" do painel: pede para virar o olhar para a tela do aparelho.
+        check(c.consumeLookRequest() == null, "sem pedido de olhar antes do botão");
+        pressButton(c, HudButton.ECG_VIEW);
+        Vec3 lr = c.consumeLookRequest();
+        Vec3 toScreen = new Vec3(EcgMachine.screenCenter().x - eye.x, 0, EcgMachine.screenCenter().z - eye.z).normalized();
+        check(lr != null && lr.dot(toScreen) > 0.9999 && Math.abs(lr.y) < 1e-12, "olhar o ECG aponta para a tela");
+        check(c.consumeLookRequest() == null, "o pedido é entregue uma vez só");
+        check(c.hudState().buttonLabels[HudButton.ECG_VIEW.ordinal()].contains("ECG"), "rótulo do botão");
 
         // Do outro lado da maca o botão continua visível por cima do paciente.
         Vec3 far = new Vec3(0.80, Room.EYE_Y, 0.25);

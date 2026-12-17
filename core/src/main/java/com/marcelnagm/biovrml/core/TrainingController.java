@@ -67,6 +67,7 @@ public final class TrainingController {
     private final EcgMachine ecg = new EcgMachine();
     private boolean hoverEcg;
     private boolean lastHoverEcg;
+    private Vec3 lookRequest;
 
     private Lead held;
     private Vec3 heldPos = Vec3.ZERO;
@@ -134,6 +135,16 @@ public final class TrainingController {
     public boolean isLocked(Lead lead) {
         return resultsVisible() && session.isPlaced(lead)
                 && session.status(lead).state == LeadStatus.State.CORRECT;
+    }
+
+    /**
+     * Pedido de "olhar o ECG" (botão do painel): direção horizontal, a partir dos olhos, até a tela do aparelho.
+     * Devolve-o uma única vez; o app reorienta a cabeça.
+     */
+    public Vec3 consumeLookRequest() {
+        Vec3 r = lookRequest;
+        lookRequest = null;
+        return r;
     }
 
     public EcgMachine ecg() {
@@ -467,6 +478,14 @@ public final class TrainingController {
             case VERIFY:
                 session.verify();
                 break;
+            case ECG_VIEW: {
+                Vec3 t = EcgMachine.screenCenter();
+                Vec3 d = new Vec3(t.x - eye.x, 0, t.z - eye.z);
+                if (d.length() > 1e-6) {
+                    lookRequest = d.normalized();
+                }
+                break;
+            }
             default:
                 break;
         }
@@ -515,6 +534,7 @@ public final class TrainingController {
         s.buttonLabels[HudButton.LEVEL.ordinal()] = "Nível: " + session.difficulty().label;
         s.buttonLabels[HudButton.STATION.ordinal()] = "Ir para: " + station.next().label;
         s.buttonLabels[HudButton.VERIFY.ordinal()] = "Verificar";
+        s.buttonLabels[HudButton.ECG_VIEW.ordinal()] = "Olhar o ECG";
         for (HudButton b : HudButton.values()) {
             s.buttonEnabled[b.ordinal()] = isEnabled(b);
         }

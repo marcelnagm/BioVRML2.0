@@ -237,17 +237,17 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             }
         }
 
-        // Aparelho de ECG num carrinho ao lado da cabeça do paciente (coordenadas do mundo, sem espelhar).
+        // Aparelho de ECG na cabeceira, perpendicular à maca, com a tela voltada para +z (coordenadas do mundo).
         final double ecx = EcgMachine.CX, ecz = EcgMachine.CZ;
-        staticItems.add(boxItem(new Vec3(ecx, Room.FLOOR_Y + 0.02, ecz), new Vec3(0.60, 0.04, 0.70), 0x455A64));
+        staticItems.add(boxItem(new Vec3(ecx, Room.FLOOR_Y + 0.02, ecz), new Vec3(0.90, 0.04, 0.42), 0x455A64));
         staticItems.add(boxItem(new Vec3(ecx, (Room.FLOOR_Y + EcgMachine.UNIT_Y0) / 2, ecz),
                 new Vec3(0.12, EcgMachine.UNIT_Y0 - Room.FLOOR_Y, 0.12), 0x78909C));
         staticItems.add(boxItem(new Vec3(ecx, (EcgMachine.UNIT_Y0 + EcgMachine.UNIT_Y1) / 2, ecz),
                 new Vec3(2 * EcgMachine.UNIT_HALF_X, EcgMachine.UNIT_Y1 - EcgMachine.UNIT_Y0, 2 * EcgMachine.UNIT_HALF_Z),
                 0xCFD8DC));
         // moldura escura ao redor da tela
-        staticItems.add(boxItem(new Vec3(EcgMachine.FRONT_X + 0.001, EcgMachine.SCREEN_CY, ecz),
-                new Vec3(0.002, EcgMachine.SCREEN_H + 0.04, EcgMachine.SCREEN_W + 0.04), 0x263238));
+        staticItems.add(boxItem(new Vec3(ecx, EcgMachine.SCREEN_CY, EcgMachine.FRONT_Z + 0.001),
+                new Vec3(EcgMachine.SCREEN_W + 0.04, EcgMachine.SCREEN_H + 0.04, 0.002), 0x263238));
 
         // Corpo: o mesmo conjunto de primitivas usado para detectar a pele.
         for (BodyModel.Part part : controller.body().parts()) {
@@ -313,6 +313,14 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             Vec3 h = controller.station().heading;
             tracker.recenter(h.x, h.z);
             tracker.getAxes(axes);
+        }
+        Vec3 look = controller.consumeLookRequest();
+        if (look != null) {
+            // Botão "Olhar o ECG": vira a cabeça para a tela do aparelho.
+            tracker.recenter(look.x, look.z);
+            tracker.getAxes(axes);
+            gaze = new Ray(eye, axes[2].scale(-1));
+            controller.update(gaze);
         }
         if (controller.eye() != eye) {   // teleporte ou atalho moveram o examinador
             eye = controller.eye();
@@ -442,10 +450,10 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             }
         }
 
-        // Tela do ECG, na face voltada para a maca (+x): a direita de quem a olha é -z.
+        // Tela do ECG, na face voltada para +z: a direita de quem a olha é +x.
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ecgTex);
         drawQuad(new float[]{0, 0, 1, 1}, EcgMachine.screenCenter(),
-                new Vec3(0, 0, -EcgMachine.SCREEN_W), new Vec3(0, EcgMachine.SCREEN_H, 0), new Vec3(1, 0, 0),
+                new Vec3(EcgMachine.SCREEN_W, 0, 0), new Vec3(0, EcgMachine.SCREEN_H, 0), new Vec3(0, 0, 1),
                 1f, 1f, 1f, 1f);
 
         Panel panel = controller.hudPanel();
@@ -489,10 +497,10 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private void drawEcgButton() {
         Vec3 c = EcgMachine.buttonCenter();
         double r = EcgMachine.BUTTON_RADIUS * (controller.hoverEcg() ? 1.35 : 1.0);
-        Vec3 a = c.sub(new Vec3(0.012, 0, 0)), b = c.add(new Vec3(0.012, 0, 0));
+        Vec3 a = c.sub(new Vec3(0, 0, 0.012)), b = c.add(new Vec3(0, 0, 0.012));
         Vec3[] ring = Mat4.segmentAxes(a, b, r * 1.25, r * 1.25);
         drawMesh(cylinder, a, ring[0], ring[1], ring[2], controller.hoverEcg() ? 0xFFFFFF : 0x37474F, 1f);
-        Vec3 a2 = c, b2 = c.add(new Vec3(0.016, 0, 0));
+        Vec3 a2 = c, b2 = c.add(new Vec3(0, 0, 0.016));
         Vec3[] core = Mat4.segmentAxes(a2, b2, r, r);
         drawMesh(cylinder, a2, core[0], core[1], core[2], controller.ecg().isOn() ? 0x00E676 : 0xD32F2F, 1f);
     }
