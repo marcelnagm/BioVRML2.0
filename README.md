@@ -85,8 +85,8 @@ docs/   Análise do projeto original e mapa de migração.
 
 - O paciente e a maca são **gerados por código** (cápsulas e um cilindro elíptico): a mesma descrição desenha o corpo,
   faz o raio do olhar achar a pele e calcula os alvos. Não usa os `.wrl`.
-- Eixos da cena (metros): y = cima, z = em direção aos pés, topo da maca em y = 0; o modelo do paciente está **espelhado**
-  em x (a direita do paciente é +x). `BodyModel.patientLeftSign()` dá o sentido da esquerda do paciente.
+- Eixos da cena (metros): y = cima, z = em direção aos pés, topo da maca em y = 0; a cabeça fica em -z e a face para cima:
+  a **direita do paciente é -x** e a esquerda é +x (`BodyModel.patientLeftSign()`).
 
 ## Compilar
 
@@ -107,7 +107,7 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.
   Isso vale também para a locomoção (teleporte, caminhar segurando o toque, direcional): a lógica está no núcleo e testada;
   a sensação de conforto ao andar em VR ainda precisam ser avaliadas num aparelho.
-- Os rótulos das estações ("Lado direito" / "Lateral esquerda") seguem a posição na cena; com o paciente espelhado, podem não coincidir com o lado anatômico.
+- Os rótulos das estações ("Lado direito" em x < 0 / "Lateral esquerda" em x > 0) seguem o lado anatômico do paciente.
   Falta: gerar o APK, testar num aparelho/emulador e ajustar conforto (altura dos olhos, tamanhos).
 - Sem correção de distorção das lentes: a imagem é lado a lado simples. Para óculos Cardboard com boa qualidade,
   o próximo passo é integrar o SDK do Cardboard ou OpenXR.

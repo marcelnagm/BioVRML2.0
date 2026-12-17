@@ -15,12 +15,15 @@ import java.util.List;
  */
 public final class BodyModel {
 
-    /** Espelhamento horizontal solicitado para a visualização do paciente. */
+    /**
+     * Lado do paciente no eixo x. Com a cabeça em -z e a face para cima (+y), num sistema destro, a ESQUERDA do
+     * paciente é +x e a DIREITA é -x (o examinador em x < 0 está do lado direito do paciente).
+     */
     private static double mirrorX(double x) {
-        return -x;
+        return x;
     }
 
-    /** Sinal do eixo x que aponta para a ESQUERDA do paciente (-1 com o paciente espelhado). */
+    /** Sinal do eixo x que aponta para a ESQUERDA do paciente (+1). */
     public static double patientLeftSign() {
         return mirrorX(1.0);
     }

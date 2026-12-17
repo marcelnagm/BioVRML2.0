@@ -39,18 +39,18 @@ public final class CoreSelfTest {
             check(Math.abs(b.sdf(t)) < 2e-3, l + " alvo deve estar na pele, sdf=" + b.sdf(t));
         }
         // Relações anatômicas
-        check(b.target(Lead.V1).x > 0 && b.target(Lead.V2).x < 0, "V1 à direita e V2 à esquerda do esterno espelhado");
+        check(b.target(Lead.V1).x < 0 && b.target(Lead.V2).x > 0, "V1 à direita (-x) e V2 à esquerda (+x) do esterno");
         check(Math.abs(b.target(Lead.V1).z - b.target(Lead.V2).z) < 1e-9, "V1 e V2 no mesmo nível (4º EIC)");
         check(b.target(Lead.V4).z > b.target(Lead.V2).z, "V4 (5º EIC) abaixo de V2 (4º EIC)");
         check(Math.abs(b.target(Lead.V4).z - b.target(Lead.V5).z) < 1e-9
                 && Math.abs(b.target(Lead.V4).z - b.target(Lead.V6).z) < 1e-9, "V4, V5 e V6 no mesmo nível horizontal");
-        check(b.target(Lead.V4).x > b.target(Lead.V5).x && b.target(Lead.V5).x > b.target(Lead.V6).x,
-                "V4 -> V5 -> V6 em direção ao lado espelhado");
+        check(b.target(Lead.V4).x < b.target(Lead.V5).x && b.target(Lead.V5).x < b.target(Lead.V6).x,
+                "V4 -> V5 -> V6 em direção ao lado esquerdo do paciente (+x)");
         Vec3 mid = b.target(Lead.V2).add(b.target(Lead.V4)).scale(0.5);
         check(Math.abs(b.target(Lead.V3).x - mid.x) < 0.01 && Math.abs(b.target(Lead.V3).z - mid.z) < 1e-9,
                 "V3 entre V2 e V4");
-        check(b.target(Lead.LA).x < 0 && b.target(Lead.RA).x > 0, "punho esquerdo espelhado em -x");
-        check(b.target(Lead.LL).x < 0 && b.target(Lead.RL).x > 0, "tornozelo esquerdo espelhado em -x");
+        check(b.target(Lead.LA).x > 0 && b.target(Lead.RA).x < 0, "punho esquerdo em +x, direito em -x");
+        check(b.target(Lead.LL).x > 0 && b.target(Lead.RL).x < 0, "tornozelo esquerdo em +x, direito em -x");
         // Espaçamento V1..V6 plausível (2 a 7 cm entre vizinhos)
         Lead[] order = {Lead.V1, Lead.V2, Lead.V3, Lead.V4, Lead.V5, Lead.V6};
         for (int i = 0; i < order.length - 1; i++) {
