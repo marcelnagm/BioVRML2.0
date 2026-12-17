@@ -19,7 +19,7 @@ public final class TrainingController {
         ESQUERDA("Lateral esquerda", new Vec3(0.80, Room.EYE_Y, 0.25), new Vec3(-1, 0, 0),
                 new Vec3(0.55, 0.23, 0.33), new Vec3(0, 0, 1), new Vec3(-1.9, 0.95, 0.15), new Vec3(0, 0, -1)),
         PES("Pés", new Vec3(0, Room.EYE_Y, 1.95), new Vec3(0, 0, -1),
-                new Vec3(0, 0.23, 1.80), new Vec3(1, 0, 0), new Vec3(0, 0.95, -1.40), new Vec3(1, 0, 0));
+                new Vec3(0, 0.23, 1.80), new Vec3(1, 0, 0), new Vec3(0, 1.35, -1.40), new Vec3(1, 0, 0));
 
         public final String label;
         /** Posição dos olhos. */

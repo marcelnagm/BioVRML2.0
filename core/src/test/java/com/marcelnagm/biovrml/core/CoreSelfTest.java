@@ -350,16 +350,16 @@ public final class CoreSelfTest {
         }
         check(e.x <= Room.MAX_X - Room.WALL_MARGIN + 1e-9, "não atravessou a parede: x=" + e.x);
 
-        // Contornar a maca pela cabeceira, pelo corredor entre a cabeça da maca e o aparelho de ECG (z = -0.575)
+        // Contornar a maca pela cabeceira, por trás do aparelho de ECG (z = -0.95)
         e = p;
-        for (int i = 0; i < 33; i++) {
-            e = Room.slide(e, 0, -0.025);   // até z = -0.575
+        for (int i = 0; i < 24; i++) {
+            e = Room.slide(e, 0, -0.05);   // até z = -0.95
         }
         for (int i = 0; i < 36; i++) {
             e = Room.slide(e, 0.05, 0);    // até x = 1.25
         }
-        for (int i = 0; i < 33; i++) {
-            e = Room.slide(e, 0, 0.025);   // de volta a z = 0.25
+        for (int i = 0; i < 24; i++) {
+            e = Room.slide(e, 0, 0.05);    // de volta a z = 0.25
         }
         check(Math.abs(e.x - 1.25) < 1e-6 && Math.abs(e.z - 0.25) < 1e-6, "contornou a maca pela cabeceira: " + e);
 
@@ -574,7 +574,9 @@ public final class CoreSelfTest {
         TrainingController c = new TrainingController(body);
         check(c.traySlot(Lead.V1).y > 0.2, "suporte dos conectores elevado em 25 cm: " + c.traySlot(Lead.V1).y);
         check(!Room.isWalkable(EcgMachine.CX, EcgMachine.CZ), "não dá para entrar no aparelho de ECG");
-        check(Room.isWalkable(-0.50, -0.58), "dá para passar entre a maca e o aparelho");
+        check(Math.abs(EcgMachine.CZ + EcgMachine.UNIT_HALF_Z - Room.TABLE_Z0) < 0.1 && EcgMachine.UNIT_Y1 < 0.45
+                && TrainingController.Station.PES.hudCenter.y > 1.2, "aparelho baixo e junto à cabeceira; painel dos pés mais alto");
+        check(Room.isWalkable(-0.50, -0.58), "dá para passar ao lado do aparelho, junto à maca");
         check(EcgMachine.FRONT_Z > EcgMachine.CZ && EcgMachine.UNIT_HALF_X > EcgMachine.UNIT_HALF_Z * 2,
                 "aparelho perpendicular à maca: largo em x, tela voltada para +z");
         check(c.ecgSignal() == EcgSignal.Kind.OFF, "ECG começa desligado");

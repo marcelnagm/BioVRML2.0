@@ -43,8 +43,8 @@ lado do eixo da maca e 1,1 m além da cabeça).
 **Eletrodo correto fica fixo:** ao ser colocado na posição correta (e com o resultado à vista: Guiado, Treino ou Prova
 depois de "Verificar") ele é travado e não pode mais ser pego, para não atrapalhar os demais. "Reiniciar" destrava tudo.
 
-**Aparelho de ECG:** fica num carrinho na cabeceira, à direita do paciente, **perpendicular à maca** e com a tela voltada
-para os pés. O botão **"Olhar o ECG"** do painel vira a sua cabeça para a tela. Olhe para o botão
+**Aparelho de ECG:** fica encostado na cabeceira da maca, acima da cabeça do paciente, **perpendicular à maca**, baixo,
+com a tela voltada para os pés (não esconde o painel). O botão **"Olhar o ECG"** do painel vira a sua cabeça para a tela. Olhe para o botão
 redondo (vermelho = desligado, verde = ligado) e toque para ligar ou desligar. A tela preta mostra o traçado em
 varredura, que se repete continuamente:
 - **verde, normal** quando os 10 eletrodos estão corretos;
@@ -112,7 +112,7 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
 
 ## Estado atual e limitações
 
-- O **núcleo está testado** (3777 verificações: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
+- O **núcleo está testado** (3778 verificações: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
   fluxo completo de olhar/toque).
 - O **app Android ainda não foi compilado nem executado num aparelho** (o ambiente onde foi escrito não tem Android SDK).
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.

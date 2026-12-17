@@ -6,7 +6,7 @@ package com.marcelnagm.biovrml.core;
  */
 public final class Room {
     public static final double FLOOR_Y = -0.85;
-    public static final double CEILING_Y = 2.15;
+    public static final double CEILING_Y = 2.70;
     /** Altura dos olhos (m, relativa ao topo da maca): 25 cm acima da altura original (0,75). */
     public static final double EYE_Y = 1.00;
 

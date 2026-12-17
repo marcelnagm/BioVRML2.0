@@ -237,9 +237,9 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             }
         }
 
-        // Aparelho de ECG na cabeceira, perpendicular à maca, com a tela voltada para +z (coordenadas do mundo).
+        // Aparelho de ECG encostado na cabeceira, perpendicular à maca, baixo, com a tela voltada para +z (mundo, sem espelhar).
         final double ecx = EcgMachine.CX, ecz = EcgMachine.CZ;
-        staticItems.add(boxItem(new Vec3(ecx, Room.FLOOR_Y + 0.02, ecz), new Vec3(0.90, 0.04, 0.42), 0x455A64));
+        staticItems.add(boxItem(new Vec3(ecx, Room.FLOOR_Y + 0.02, ecz), new Vec3(0.78, 0.04, 0.42), 0x455A64));
         staticItems.add(boxItem(new Vec3(ecx, (Room.FLOOR_Y + EcgMachine.UNIT_Y0) / 2, ecz),
                 new Vec3(0.12, EcgMachine.UNIT_Y0 - Room.FLOOR_Y, 0.12), 0x78909C));
         staticItems.add(boxItem(new Vec3(ecx, (EcgMachine.UNIT_Y0 + EcgMachine.UNIT_Y1) / 2, ecz),

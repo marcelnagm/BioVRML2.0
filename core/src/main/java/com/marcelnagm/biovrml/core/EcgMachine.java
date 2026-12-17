@@ -6,20 +6,20 @@ package com.marcelnagm.biovrml.core;
  * {@link TrainingController#ecgSignal()}.
  */
 public final class EcgMachine {
-    /** Centro do carrinho no plano do piso (à direita do paciente, além da cabeça). */
-    public static final double CX = -0.75, CZ = -0.90;
+    /** Centro do carrinho no plano do piso: acima da cabeça do paciente, junto à maca (que começa em z = -0,45). */
+    public static final double CX = 0.0, CZ = -0.62;
     /** Altura do corpo do aparelho (y relativo ao topo da maca). */
-    public static final double UNIT_Y0 = 0.05, UNIT_Y1 = 0.57;
+    public static final double UNIT_Y0 = 0.02, UNIT_Y1 = 0.40;
     /** Corpo do aparelho: meia-largura (x) e meia-profundidade (z). */
-    public static final double UNIT_HALF_X = 0.39, UNIT_HALF_Z = 0.15;
+    public static final double UNIT_HALF_X = 0.36, UNIT_HALF_Z = 0.12;
     /** Face da tela, voltada para +z. */
     public static final double FRONT_Z = CZ + UNIT_HALF_Z;
-    public static final double SCREEN_W = 0.68, SCREEN_H = 0.34, SCREEN_CY = 0.36;
+    public static final double SCREEN_W = 0.62, SCREEN_H = 0.24, SCREEN_CY = 0.25;
     /** Botão liga/desliga (à esquerda de quem olha a tela, ou seja, em -x) e raio de pontaria. */
-    public static final double BUTTON_Y = 0.12, BUTTON_DX = -0.28, BUTTON_RADIUS = 0.04;
+    public static final double BUTTON_Y = 0.07, BUTTON_DX = -0.26, BUTTON_RADIUS = 0.03;
     public static final double BUTTON_PICK_RADIUS = 0.07;
     /** Pegada para colisão (m). */
-    private static final double FOOT_HALF_X = 0.45, FOOT_HALF_Z = 0.20;
+    private static final double FOOT_HALF_X = 0.40, FOOT_HALF_Z = 0.20;
 
     private boolean on;
 
