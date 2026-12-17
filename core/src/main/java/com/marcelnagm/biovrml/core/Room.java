@@ -7,8 +7,8 @@ package com.marcelnagm.biovrml.core;
 public final class Room {
     public static final double FLOOR_Y = -0.85;
     public static final double CEILING_Y = 2.15;
-    /** Altura dos olhos de uma pessoa em pé (1,60 m do piso), relativa ao topo da maca. */
-    public static final double EYE_Y = 0.75;
+    /** Altura dos olhos (m, relativa ao topo da maca): 25 cm acima da altura original (0,75). */
+    public static final double EYE_Y = 1.00;
 
     public static final double MIN_X = -3.0, MAX_X = 3.0;
     public static final double MIN_Z = -3.0, MAX_Z = 4.5;
@@ -16,7 +16,7 @@ public final class Room {
     /** Distância mínima das paredes. */
     public static final double WALL_MARGIN = 0.30;
     /** Folga entre o examinador e a borda da maca. */
-    public static final double BODY_RADIUS = 0.28;
+    public static final double BODY_RADIUS = 0.04;
 
     // Maca: retângulo no plano xz.
     public static final double TABLE_HALF_WIDTH = 0.40;

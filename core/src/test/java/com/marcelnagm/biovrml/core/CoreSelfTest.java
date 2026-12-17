@@ -328,7 +328,7 @@ public final class CoreSelfTest {
         check(Room.isWalkable(-0.70, 0.25) && Room.isWalkable(1.05, 0.25) && Room.isWalkable(0, 2.2),
                 "pontos de vista predefinidos são livres");
         check(!Room.isWalkable(0, 0.5), "sobre a maca é bloqueado");
-        check(!Room.isWalkable(0.5, 0.5), "colado na maca é bloqueado");
+        check(!Room.isWalkable(0.42, 0.5), "colado na maca é bloqueado");
         check(!Room.isWalkable(10, 0) && !Room.isWalkable(0, -2.9) && !Room.isWalkable(-2.8, 0), "fora e perto da parede é bloqueado");
 
         // Andar contra a maca desliza ao longo dela (x bloqueado, z livre)
@@ -342,7 +342,7 @@ public final class CoreSelfTest {
             e = Room.slide(e, 0.05, 0);
             check(Room.isWalkable(e.x, e.z), "passo contra a maca continua livre " + e);
         }
-        check(e.x < -0.67, "não atravessou a maca: x=" + e.x);
+        check(e.x < -0.43, "não atravessou a maca: x=" + e.x);
         e = new Vec3(2.0, 0.75, 0.0);
         for (int i = 0; i < 100; i++) {
             e = Room.slide(e, 0.05, 0);

@@ -12,13 +12,13 @@ import java.util.Locale;
 public final class TrainingController {
     private static final Locale PT = Locale.forLanguageTag("pt-BR");
 
-    /** Pontos de vista do examinador. Com o paciente espelhado, DIREITA (x<0) é o lado ESQUERDO do paciente e ESQUERDA (x>0) o DIREITO; os rótulos já seguem o paciente. */
+    /** Pontos de vista do examinador. */
     public enum Station {
-        DIREITA("Lado esquerdo", new Vec3(-0.70, Room.EYE_Y, 0.25), new Vec3(1, 0, 0),
+        DIREITA("Lado direito", new Vec3(-0.45, Room.EYE_Y, 0.25), new Vec3(1, 0, 0),
                 new Vec3(-0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(1.9, 0.95, 0.15), new Vec3(0, 0, 1)),
-        ESQUERDA("Lado direito", new Vec3(1.05, Room.EYE_Y, 0.25), new Vec3(-1, 0, 0),
+        ESQUERDA("Lateral esquerda", new Vec3(0.80, Room.EYE_Y, 0.25), new Vec3(-1, 0, 0),
                 new Vec3(0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(-1.9, 0.95, 0.15), new Vec3(0, 0, -1)),
-        PES("Pés", new Vec3(0, Room.EYE_Y, 2.20), new Vec3(0, 0, -1),
+        PES("Pés", new Vec3(0, Room.EYE_Y, 1.95), new Vec3(0, 0, -1),
                 new Vec3(0, -0.02, 1.80), new Vec3(1, 0, 0), new Vec3(0, 0.95, -1.40), new Vec3(1, 0, 0));
 
         public final String label;
