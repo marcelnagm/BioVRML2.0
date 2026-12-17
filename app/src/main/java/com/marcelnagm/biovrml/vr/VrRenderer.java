@@ -6,6 +6,8 @@ import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
 
 import com.marcelnagm.biovrml.core.BodyModel;
+import com.marcelnagm.biovrml.core.EcgMachine;
+import com.marcelnagm.biovrml.core.EcgSignal;
 import com.marcelnagm.biovrml.core.HudState;
 import com.marcelnagm.biovrml.core.Lead;
 import com.marcelnagm.biovrml.core.LeadStatus;
@@ -75,6 +77,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private final HeadTracker tracker;
     private final TrainingController controller = new TrainingController(BodyModel.adultSupine());
     private final HudPainter hudPainter;
+    private final EcgPainter ecgPainter = new EcgPainter();
     private final Vec3[] axes = new Vec3[3];
     private final List<Item> staticItems = new ArrayList<>();
     private final float[] mvpScratch = new float[16];
@@ -96,8 +99,10 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private int texProg, tPos, tUv, tMvp, tTex, tTint, tUvRect;
     private GpuMesh sphere, cylinder, box;
     private FloatBuffer quad;
-    private int atlasTex, hudTex;
-    private Bitmap hudBmp;
+    private int atlasTex, hudTex, ecgTex;
+    private Bitmap hudBmp, ecgBmp;
+    private EcgSignal.Kind lastEcgKind;
+    private long lastEcgPaintNs;
     private int width = 1, height = 1;
     private float[] vp = Mat4.identity();
 
@@ -182,6 +187,11 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         hudPainter.paint(hudBmp, controller.hudState());
         hudTex = createTexture(hudBmp);
 
+        ecgBmp = Bitmap.createBitmap(EcgPainter.WIDTH, EcgPainter.HEIGHT, Bitmap.Config.ARGB_8888);
+        ecgPainter.paint(ecgBmp, EcgSignal.Kind.OFF, 0);
+        ecgTex = createTexture(ecgBmp);
+        lastEcgKind = EcgSignal.Kind.OFF;
+
         buildStaticScene();
     }
 
@@ -226,6 +236,18 @@ final class VrRenderer implements GLSurfaceView.Renderer {
                 staticItems.add(roomBoxItem(new Vec3(x, -0.455, z), new Vec3(0.06, 0.79, 0.06), 0x90A4AE));
             }
         }
+
+        // Aparelho de ECG num carrinho ao lado da cabeça do paciente (coordenadas do mundo, sem espelhar).
+        final double ecx = EcgMachine.CX, ecz = EcgMachine.CZ;
+        staticItems.add(boxItem(new Vec3(ecx, Room.FLOOR_Y + 0.02, ecz), new Vec3(0.60, 0.04, 0.70), 0x455A64));
+        staticItems.add(boxItem(new Vec3(ecx, (Room.FLOOR_Y + EcgMachine.UNIT_Y0) / 2, ecz),
+                new Vec3(0.12, EcgMachine.UNIT_Y0 - Room.FLOOR_Y, 0.12), 0x78909C));
+        staticItems.add(boxItem(new Vec3(ecx, (EcgMachine.UNIT_Y0 + EcgMachine.UNIT_Y1) / 2, ecz),
+                new Vec3(2 * EcgMachine.UNIT_HALF_X, EcgMachine.UNIT_Y1 - EcgMachine.UNIT_Y0, 2 * EcgMachine.UNIT_HALF_Z),
+                0xCFD8DC));
+        // moldura escura ao redor da tela
+        staticItems.add(boxItem(new Vec3(EcgMachine.FRONT_X + 0.001, EcgMachine.SCREEN_CY, ecz),
+                new Vec3(0.002, EcgMachine.SCREEN_H + 0.04, EcgMachine.SCREEN_W + 0.04), 0x263238));
 
         // Corpo: o mesmo conjunto de primitivas usado para detectar a pele.
         for (BodyModel.Part part : controller.body().parts()) {
@@ -305,6 +327,15 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, hudBmp, 0);
         }
 
+        EcgSignal.Kind ek = controller.ecgSignal();
+        if (ek != lastEcgKind || (ek.hasTrace() && now - lastEcgPaintNs >= 40_000_000L)) {
+            ecgPainter.paint(ecgBmp, ek, now / 1e9);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ecgTex);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, ecgBmp, 0);
+            lastEcgKind = ek;
+            lastEcgPaintNs = now;
+        }
+
         GLES20.glViewport(0, 0, width, height);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
 
@@ -362,6 +393,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         for (Lead l : Lead.values()) {
             drawElectrode(l);
         }
+        drawEcgButton();
 
         // --- translúcidos (alvos do modo Guiado, realce do eletrodo sob o olhar)
         GLES20.glEnable(GLES20.GL_BLEND);
@@ -410,6 +442,12 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             }
         }
 
+        // Tela do ECG, na face voltada para a maca (+x): a direita de quem a olha é -z.
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ecgTex);
+        drawQuad(new float[]{0, 0, 1, 1}, EcgMachine.screenCenter(),
+                new Vec3(0, 0, -EcgMachine.SCREEN_W), new Vec3(0, EcgMachine.SCREEN_H, 0), new Vec3(1, 0, 0),
+                1f, 1f, 1f, 1f);
+
         Panel panel = controller.hudPanel();
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, hudTex);
         drawQuad(new float[]{0, 0, 1, 1}, panel.center,
@@ -445,6 +483,18 @@ final class VrRenderer implements GLSurfaceView.Renderer {
         Vec3 bottom = new Vec3(c.x, -0.85, c.z);
         Vec3[] a = Mat4.segmentAxes(bottom, top, 0.03, 0.03);
         drawMesh(cylinder, bottom, a[0], a[1], a[2], 0x78909C, 1f);
+    }
+
+    /** Botão liga/desliga: anel cinza com miolo verde (ligado) ou vermelho (desligado); realça ao olhar. */
+    private void drawEcgButton() {
+        Vec3 c = EcgMachine.buttonCenter();
+        double r = EcgMachine.BUTTON_RADIUS * (controller.hoverEcg() ? 1.35 : 1.0);
+        Vec3 a = c.sub(new Vec3(0.012, 0, 0)), b = c.add(new Vec3(0.012, 0, 0));
+        Vec3[] ring = Mat4.segmentAxes(a, b, r * 1.25, r * 1.25);
+        drawMesh(cylinder, a, ring[0], ring[1], ring[2], controller.hoverEcg() ? 0xFFFFFF : 0x37474F, 1f);
+        Vec3 a2 = c, b2 = c.add(new Vec3(0.016, 0, 0));
+        Vec3[] core = Mat4.segmentAxes(a2, b2, r, r);
+        drawMesh(cylinder, a2, core[0], core[1], core[2], controller.ecg().isOn() ? 0x00E676 : 0xD32F2F, 1f);
     }
 
     private void drawElectrode(Lead l) {

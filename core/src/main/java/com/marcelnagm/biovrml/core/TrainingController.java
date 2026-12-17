@@ -15,11 +15,11 @@ public final class TrainingController {
     /** Pontos de vista do examinador. */
     public enum Station {
         DIREITA("Lado direito", new Vec3(-0.45, Room.EYE_Y, 0.25), new Vec3(1, 0, 0),
-                new Vec3(-0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(1.9, 0.95, 0.15), new Vec3(0, 0, 1)),
+                new Vec3(-0.55, 0.23, 0.33), new Vec3(0, 0, 1), new Vec3(1.9, 0.95, 0.15), new Vec3(0, 0, 1)),
         ESQUERDA("Lateral esquerda", new Vec3(0.80, Room.EYE_Y, 0.25), new Vec3(-1, 0, 0),
-                new Vec3(0.55, -0.02, 0.33), new Vec3(0, 0, 1), new Vec3(-1.9, 0.95, 0.15), new Vec3(0, 0, -1)),
+                new Vec3(0.55, 0.23, 0.33), new Vec3(0, 0, 1), new Vec3(-1.9, 0.95, 0.15), new Vec3(0, 0, -1)),
         PES("Pés", new Vec3(0, Room.EYE_Y, 1.95), new Vec3(0, 0, -1),
-                new Vec3(0, -0.02, 1.80), new Vec3(1, 0, 0), new Vec3(0, 0.95, -1.40), new Vec3(1, 0, 0));
+                new Vec3(0, 0.23, 1.80), new Vec3(1, 0, 0), new Vec3(0, 0.95, -1.40), new Vec3(1, 0, 0));
 
         public final String label;
         /** Posição dos olhos. */
@@ -64,6 +64,9 @@ public final class TrainingController {
     private Vec3 floorPoint;
     private boolean hoverFloor;
     private boolean lastHoverFloor;
+    private final EcgMachine ecg = new EcgMachine();
+    private boolean hoverEcg;
+    private boolean lastHoverEcg;
 
     private Lead held;
     private Vec3 heldPos = Vec3.ZERO;
@@ -131,6 +134,50 @@ public final class TrainingController {
     public boolean isLocked(Lead lead) {
         return resultsVisible() && session.isPlaced(lead)
                 && session.status(lead).state == LeadStatus.State.CORRECT;
+    }
+
+    public EcgMachine ecg() {
+        return ecg;
+    }
+
+    /** O olhar está no botão liga/desliga do aparelho de ECG. */
+    public boolean hoverEcg() {
+        return hoverEcg;
+    }
+
+    /**
+     * O que a tela do ECG mostra: apagada, em espera (prova não verificada), eletrodo solto, braços invertidos,
+     * sinal anormal ou normal (só com os 10 eletrodos corretos).
+     */
+    public EcgSignal.Kind ecgSignal() {
+        if (!ecg.isOn()) {
+            return EcgSignal.Kind.OFF;
+        }
+        if (!resultsVisible()) {
+            return EcgSignal.Kind.WAITING;
+        }
+        List<LeadStatus> st = session.evaluate();
+        boolean missing = held != null;
+        boolean wrong = false;
+        for (LeadStatus ls : st) {
+            if (ls.state == LeadStatus.State.NOT_PLACED) {
+                missing = true;
+            } else if (ls.state != LeadStatus.State.CORRECT) {
+                wrong = true;
+            }
+        }
+        if (missing) {
+            return EcgSignal.Kind.LEADS_OFF;
+        }
+        if (!wrong) {
+            return EcgSignal.Kind.NORMAL;
+        }
+        LeadStatus la = st.get(Lead.LA.ordinal()), ra = st.get(Lead.RA.ordinal());
+        if (la.state == LeadStatus.State.SWAPPED && la.swappedWith == Lead.RA
+                && ra.state == LeadStatus.State.SWAPPED && ra.swappedWith == Lead.LA) {
+            return EcgSignal.Kind.REVERSED;
+        }
+        return EcgSignal.Kind.ARTIFACT;
     }
 
     /** O olhar está sobre um ponto do piso onde dá para ir (tocar teleporta). */
@@ -263,8 +310,15 @@ public final class TrainingController {
             }
         }
 
+        hoverEcg = false;
+        if (hoverButton == null && tHud == Double.MAX_VALUE) {
+            Vec3 b = EcgMachine.buttonCenter();
+            double tb = gaze.projection(b);
+            hoverEcg = tb > 0 && tb < tBody && gaze.distanceToPoint(b) <= EcgMachine.BUTTON_PICK_RADIUS;
+        }
+
         hoverLead = null;
-        if (electrodeSelectionEnabled && hoverButton == null && tHud == Double.MAX_VALUE) {
+        if (electrodeSelectionEnabled && hoverButton == null && !hoverEcg && tHud == Double.MAX_VALUE) {
             double best = PICK_RADIUS;
             for (Lead l : Lead.values()) {
                 if (l == held || isLocked(l)) {
@@ -285,7 +339,7 @@ public final class TrainingController {
         // Chão: só vale se nada mais (corpo, painel, eletrodo) estiver sob o olhar mais perto.
         floorPoint = null;
         hoverFloor = false;
-        if (hoverButton == null && hoverLead == null && !crossesTray(gaze)) {
+        if (hoverButton == null && !hoverEcg && hoverLead == null && !crossesTray(gaze)) {
             Vec3 f = Room.floorTarget(gaze);
             if (f != null && gaze.projection(f) < Math.min(tBody, tHud)) {
                 floorPoint = f;
@@ -293,7 +347,9 @@ public final class TrainingController {
             }
         }
 
-        if (hoverFloor) {
+        if (hoverEcg) {
+            focusPoint = EcgMachine.buttonCenter();
+        } else if (hoverFloor) {
             focusPoint = floorPoint;
         } else if (tHud != Double.MAX_VALUE) {
             focusPoint = gaze.at(tHud);
@@ -314,13 +370,15 @@ public final class TrainingController {
         }
 
         if (session.version() != lastSessionVersion || hoverLead != lastHoverLead
-                || hoverButton != lastHoverButton || held != lastHeld || hoverFloor != lastHoverFloor) {
+                || hoverButton != lastHoverButton || held != lastHeld || hoverFloor != lastHoverFloor
+                || hoverEcg != lastHoverEcg) {
             hudDirty = true;
             lastSessionVersion = session.version();
             lastHoverLead = hoverLead;
             lastHoverButton = hoverButton;
             lastHeld = held;
             lastHoverFloor = hoverFloor;
+            lastHoverEcg = hoverEcg;
         }
     }
 
@@ -329,7 +387,7 @@ public final class TrainingController {
 
     /** O olhar atravessa a bandeja? Então ela esconde o piso atrás e o toque não deve teleportar. */
     private boolean crossesTray(Ray gaze) {
-        final double trayTopY = -0.02;
+        final double trayTopY = 0.23;
         if (gaze.dir.y >= -1e-6 || gaze.origin.y <= trayTopY) {
             return false;
         }
@@ -349,6 +407,11 @@ public final class TrainingController {
     public void tap() {
         if (hoverButton != null) {
             press(hoverButton);
+            return;
+        }
+        if (hoverEcg) {
+            ecg.toggle();
+            hudDirty = true;
             return;
         }
         // Tocar no chão teleporta (andar não depende da seleção de eletrodos e mantém o eletrodo na mão).
@@ -463,6 +526,11 @@ public final class TrainingController {
     }
 
     private void buildMessage(HudState s, boolean show) {
+        if (hoverEcg) {
+            s.message = ecg.isOn() ? "Toque para desligar o aparelho de ECG." : "Toque para ligar o aparelho de ECG.";
+            s.messageRgb = HudState.BLUE;
+            return;
+        }
         if (hoverFloor) {
             s.message = held != null
                     ? "Toque para ir até aqui (continua segurando " + held.shortName + "). Segure a tela para andar."

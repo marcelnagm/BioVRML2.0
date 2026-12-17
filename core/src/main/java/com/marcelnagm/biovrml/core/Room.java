@@ -43,6 +43,9 @@ public final class Room {
         if (Math.abs(x) > PANEL_LIMIT_X || z < PANEL_LIMIT_Z) {
             return false;
         }
+        if (EcgMachine.blocks(x, z, BODY_RADIUS)) {
+            return false;
+        }
         boolean nearTable = Math.abs(x) < TABLE_HALF_WIDTH + BODY_RADIUS
                 && z > TABLE_Z0 - BODY_RADIUS && z < TABLE_Z1 + BODY_RADIUS;
         return !nearTable;

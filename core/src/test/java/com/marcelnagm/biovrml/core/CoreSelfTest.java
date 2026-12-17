@@ -26,6 +26,7 @@ public final class CoreSelfTest {
         roomAndLocomotion();
         controllerLocomotion();
         lockedElectrodes();
+        ecgMachine();
         System.out.println(checks + " verificações, " + failures + " falhas");
         if (failures > 0) {
             System.exit(1);
@@ -332,7 +333,7 @@ public final class CoreSelfTest {
         check(!Room.isWalkable(10, 0) && !Room.isWalkable(0, -2.9) && !Room.isWalkable(-2.8, 0), "fora e perto da parede é bloqueado");
 
         // Andar contra a maca desliza ao longo dela (x bloqueado, z livre)
-        Vec3 p = new Vec3(-0.70, 0.75, 0.25);
+        Vec3 p = new Vec3(-0.55, 0.75, 0.25);
         Vec3 q = Room.slide(p, 0.30, 0.30);
         check(q.x == p.x && Math.abs(q.z - 0.55) < 1e-9 && q.y == p.y, "desliza ao longo da maca: " + q);
 
@@ -355,12 +356,12 @@ public final class CoreSelfTest {
             e = Room.slide(e, 0, -0.05);   // até z = -0.95
         }
         for (int i = 0; i < 36; i++) {
-            e = Room.slide(e, 0.05, 0);    // até x = 1.10
+            e = Room.slide(e, 0.05, 0);    // até x = 1.25
         }
         for (int i = 0; i < 24; i++) {
             e = Room.slide(e, 0, 0.05);    // de volta a z = 0.25
         }
-        check(Math.abs(e.x - 1.10) < 1e-6 && Math.abs(e.z - 0.25) < 1e-6, "contornou a maca pela cabeceira: " + e);
+        check(Math.abs(e.x - 1.25) < 1e-6 && Math.abs(e.z - 0.25) < 1e-6, "contornou a maca pela cabeceira: " + e);
 
         // Alvo do olhar no piso
         Vec3 eye = new Vec3(-0.70, Room.EYE_Y, 0.25);
@@ -473,7 +474,7 @@ public final class CoreSelfTest {
         check(!c.teleportTo(new Vec3(9, Room.FLOOR_Y, 0)), "não teleporta para fora da sala");
 
         // O painel fica de frente para o examinador e dá para apertar seus botões de qualquer ponto da sala
-        double[][] spots = {{-1.6, 1.0}, {1.6, -1.0}, {1.5, 3.0}, {0, 3.5}, {-1.5, 3.5}, {1.6, -1.1}, {-0.9, -1.0}, {0.9, 1.0}};
+        double[][] spots = {{-1.6, 1.0}, {1.6, -1.0}, {1.5, 3.0}, {0, 3.5}, {-1.5, 3.5}, {1.6, -1.1}, {-0.55, -1.0}, {0.9, 1.0}};
         for (double[] s : spots) {
             Vec3 floor = new Vec3(s[0], Room.FLOOR_Y, s[1]);
             if (!c.teleportTo(floor)) {
@@ -546,6 +547,81 @@ public final class CoreSelfTest {
             }
             check(seen, l + " precisa ser visível de ao menos um ponto de vista");
         }
+    }
+
+    private static void ecgMachine() {
+        double maxN = 0, maxL = 0, diff = 0, maxA = 0;
+        int count = 0;
+        for (double t = 0; t < 4.0; t += 0.00713) {
+            count++;
+            double n = EcgSignal.sample(EcgSignal.Kind.NORMAL, t);
+            check(Math.abs(n - EcgSignal.sample(EcgSignal.Kind.NORMAL, t + EcgSignal.NORMAL_RR)) < 1e-9, "normal é cíclico");
+            check(Math.abs(EcgSignal.sample(EcgSignal.Kind.REVERSED, t) + n) < 1e-12, "invertido = -normal");
+            double a = EcgSignal.sample(EcgSignal.Kind.ARTIFACT, t);
+            check(Math.abs(a - EcgSignal.sample(EcgSignal.Kind.ARTIFACT, t + EcgSignal.ARTIFACT_CYCLE)) < 1e-9,
+                    "anormal é cíclico");
+            maxN = Math.max(maxN, n);
+            maxL = Math.max(maxL, Math.abs(EcgSignal.sample(EcgSignal.Kind.LEADS_OFF, t)));
+            maxA = Math.max(maxA, Math.abs(a));
+            diff += Math.abs(a - n);
+            check(EcgSignal.sample(EcgSignal.Kind.OFF, t) == 0, "desligado não tem sinal");
+        }
+        check(maxN > 0.95 && maxN < 1.05, "pico R do normal ~1: " + maxN);
+        check(maxL < 0.05, "eletrodo solto: linha quase reta " + maxL);
+        check(maxA < 3 && diff / count > 0.1, "sinal anormal é diferente do normal e limitado");
+
+        BodyModel body = BodyModel.adultSupine();
+        TrainingController c = new TrainingController(body);
+        check(c.traySlot(Lead.V1).y > 0.2, "suporte dos conectores elevado em 25 cm: " + c.traySlot(Lead.V1).y);
+        check(!Room.isWalkable(EcgMachine.CX, EcgMachine.CZ), "não dá para entrar no aparelho de ECG");
+        check(Room.isWalkable(-0.50, -0.60), "dá para passar entre a maca e o aparelho");
+        check(c.ecgSignal() == EcgSignal.Kind.OFF, "ECG começa desligado");
+
+        Vec3 eye = c.eye();
+        Vec3 b = EcgMachine.buttonCenter();
+        c.update(new Ray(eye, b.sub(eye)));
+        check(c.hoverEcg() && !c.hoverFloor() && c.hoverLead() == null, "olhar o botão do ECG");
+        c.tap();
+        check(c.ecg().isOn() && c.ecgSignal() == EcgSignal.Kind.LEADS_OFF, "liga: sem eletrodos = eletrodo solto");
+
+        for (Lead l : Lead.values()) {
+            Vec3 tp = body.target(l);
+            c.session().place(l, tp, body.normalAt(tp));
+        }
+        check(c.ecgSignal() == EcgSignal.Kind.NORMAL, "10 corretos = sinal normal");
+
+        Vec3 v3 = body.target(Lead.V3);
+        c.session().place(Lead.V3, v3.add(new Vec3(0, 0, 0.10)), Vec3.UP);
+        check(c.ecgSignal() == EcgSignal.Kind.ARTIFACT, "V3 errado = sinal anormal");
+        c.session().place(Lead.V3, v3, body.normalAt(v3));
+
+        Vec3 la = body.target(Lead.LA), ra = body.target(Lead.RA);
+        c.session().place(Lead.LA, ra, body.normalAt(ra));
+        c.session().place(Lead.RA, la, body.normalAt(la));
+        check(c.ecgSignal() == EcgSignal.Kind.REVERSED, "LA/RA trocados = sinal invertido");
+        c.session().place(Lead.LA, la, body.normalAt(la));
+        c.session().place(Lead.RA, ra, body.normalAt(ra));
+        check(c.ecgSignal() == EcgSignal.Kind.NORMAL, "corrigido volta ao normal");
+
+        c.session().remove(Lead.V6);
+        check(c.ecgSignal() == EcgSignal.Kind.LEADS_OFF, "um eletrodo solto = linha reta");
+        Vec3 v6 = body.target(Lead.V6);
+        c.session().place(Lead.V6, v6, body.normalAt(v6));
+
+        c.session().setMode(TrainingMode.PROVA);
+        check(c.ecgSignal() == EcgSignal.Kind.WAITING, "prova não verificada não mostra o sinal");
+        c.session().verify();
+        check(c.ecgSignal() == EcgSignal.Kind.NORMAL, "prova verificada mostra o sinal");
+        c.session().setMode(TrainingMode.GUIADO);
+
+        c.update(new Ray(eye, b.sub(eye)));
+        c.tap();
+        check(!c.ecg().isOn() && c.ecgSignal() == EcgSignal.Kind.OFF, "desliga pelo botão");
+
+        // Do outro lado da maca o botão continua visível por cima do paciente.
+        Vec3 far = new Vec3(0.80, Room.EYE_Y, 0.25);
+        c.update(new Ray(far, b.sub(far)));
+        check(c.hoverEcg(), "botão alcançável do lado oposto");
     }
 
     private static void lockedElectrodes() {
