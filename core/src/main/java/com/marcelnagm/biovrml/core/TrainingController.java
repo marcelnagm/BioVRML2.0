@@ -77,6 +77,9 @@ public final class TrainingController {
     private BodyModel.SurfaceHit bodyHit;
     private Vec3 focusPoint = Vec3.ZERO;
     private Lead lastPlaced;
+    /** Dica do último posicionamento errado, mantida enquanto o eletrodo está na mão. */
+    private String heldHint;
+    private int heldHintRgb;
     private boolean electrodeSelectionEnabled;
 
     private boolean hudDirty = true;
@@ -438,12 +441,21 @@ public final class TrainingController {
                 session.place(held, bodyHit.point, bodyHit.normal);
                 lastPlaced = held;
             }
+            heldHint = null;
             // Sem corpo sob o olhar: o eletrodo volta para a bandeja.
             held = null;
             return;
         }
         if (hoverLead != null) {
             held = hoverLead;
+            heldHint = null;
+            if (resultsVisible()) {
+                LeadStatus before = session.status(held);
+                if (before.state != LeadStatus.State.CORRECT && before.state != LeadStatus.State.NOT_PLACED) {
+                    heldHint = before.hint;
+                    heldHintRgb = before.state == LeadStatus.State.SWAPPED ? HudState.ORANGE : HudState.RED;
+                }
+            }
             session.remove(held);
             if (lastPlaced == held) {
                 lastPlaced = null;
@@ -461,6 +473,7 @@ public final class TrainingController {
                 session.reset();
                 held = null;
                 lastPlaced = null;
+                heldHint = null;
                 break;
             case MODE:
                 session.setMode(session.mode().next());
@@ -546,6 +559,21 @@ public final class TrainingController {
     }
 
     private void buildMessage(HudState s, boolean show) {
+        // A dica de correção tem prioridade sobre qualquer mensagem de hover:
+        // fica fixa até o eletrodo ser colocado corretamente.
+        if (show && held != null && heldHint != null) {
+            s.message = "Segurando " + held.shortName + " — dica: " + heldHint;
+            s.messageRgb = heldHintRgb;
+            return;
+        }
+        if (show && held == null && lastPlaced != null && session.isPlaced(lastPlaced)) {
+            LeadStatus ls = session.status(lastPlaced);
+            if (ls.state != LeadStatus.State.CORRECT && ls.state != LeadStatus.State.NOT_PLACED) {
+                s.message = lastPlaced.shortName + ": " + ls.hint;
+                s.messageRgb = ls.state == LeadStatus.State.SWAPPED ? HudState.ORANGE : HudState.RED;
+                return;
+            }
+        }
         if (hoverEcg) {
             s.message = ecg.isOn() ? "Toque para desligar o aparelho de ECG." : "Toque para ligar o aparelho de ECG.";
             s.messageRgb = HudState.BLUE;

@@ -15,7 +15,28 @@ public final class CoreSelfTest {
         }
     }
 
+    /** true: paciente em malha (modelo original); false: corpo procedural de reserva. */
+    private static boolean meshBody = true;
+
+    private static BodyModel newBody() {
+        BodyModel b = meshBody ? BodyModel.patient() : BodyModel.adultSupine();
+        check((b.mesh() != null) == meshBody, "tipo de corpo carregado");
+        return b;
+    }
+
     public static void main(String[] args) {
+        for (int pass = 0; pass < 2; pass++) {
+            meshBody = pass == 0;
+            System.out.println(meshBody ? "== paciente em malha ==" : "== corpo procedural ==");
+            runAll();
+        }
+        System.out.println(checks + " verificações, " + failures + " falhas");
+        if (failures > 0) {
+            System.exit(1);
+        }
+    }
+
+    private static void runAll() {
         bodyAndTargets();
         validator();
         meshes();
@@ -27,14 +48,11 @@ public final class CoreSelfTest {
         controllerLocomotion();
         lockedElectrodes();
         ecgMachine();
-        System.out.println(checks + " verificações, " + failures + " falhas");
-        if (failures > 0) {
-            System.exit(1);
-        }
+        stableHint();
     }
 
     private static void bodyAndTargets() {
-        BodyModel b = BodyModel.adultSupine();
+        BodyModel b = newBody();
         for (Lead l : Lead.values()) {
             Vec3 t = b.target(l);
             check(Math.abs(b.sdf(t)) < 2e-3, l + " alvo deve estar na pele, sdf=" + b.sdf(t));
@@ -62,14 +80,19 @@ public final class CoreSelfTest {
             check(d > 0.02 && d < 0.09, order[i] + "-" + order[i + 1] + " distância " + d);
         }
         // Raio de cima atinge o tronco; raio ao lado errando
-        BodyModel.SurfaceHit h = b.raycast(new Ray(new Vec3(0, 1, 0.3), new Vec3(0, -1, 0)), 3);
-        check(h != null && Math.abs(h.point.y - 0.2) < 2e-3, "raio atinge o topo do tronco em y=0.2");
-        check(h != null && h.normal.y > 0.99, "normal do topo aponta para cima");
+        BodyModel.SurfaceHit h = b.raycast(new Ray(new Vec3(0, 1, meshBody ? 0.15 : 0.3), new Vec3(0, -1, 0)), 3);
+        if (meshBody) {
+            check(h != null && h.point.y > 0.18 && h.point.y < 0.30, "raio atinge o peito do paciente");
+            check(h != null && h.normal.y > 0.8, "normal do peito aponta para cima");
+        } else {
+            check(h != null && Math.abs(h.point.y - 0.2) < 2e-3, "raio atinge o topo do tronco em y=0.2");
+            check(h != null && h.normal.y > 0.99, "normal do topo aponta para cima");
+        }
         check(b.raycast(new Ray(new Vec3(2, 1, 0.3), new Vec3(0, -1, 0)), 3) == null, "raio fora do corpo não atinge");
     }
 
     private static void validator() {
-        BodyModel b = BodyModel.adultSupine();
+        BodyModel b = newBody();
         ExamSession s = new ExamSession(b);
         check(!s.isComplete(), "vazio não é completo");
         check(s.status(Lead.V1).state == LeadStatus.State.NOT_PLACED, "não colocado");
@@ -208,7 +231,7 @@ public final class CoreSelfTest {
     /** Percorre o fluxo completo usando só raios do olhar: pegar na bandeja, posicionar, verificar. */
     private static void controllerFullFlow() {
         for (TrainingController.Station station : TrainingController.Station.values()) {
-            BodyModel body = BodyModel.adultSupine();
+            BodyModel body = newBody();
             TrainingController c = new TrainingController(body);
             // Chegar na estação pedida
             while (c.station() != station) {
@@ -224,7 +247,10 @@ public final class CoreSelfTest {
             for (Lead l : Lead.values()) {
                 // Alguns alvos ficam escondidos atrás do corpo em certos pontos de vista (como na vida real).
                 BodyModel.SurfaceHit direct = body.raycast(new Ray(eye, body.target(l).sub(eye)), 6);
-                boolean visible = direct != null && direct.point.distance(body.target(l)) < 0.005;
+                boolean visible = direct != null && direct.point.distance(body.target(l)) < (meshBody ? body.tolerance(l) * 0.5 : 0.005);
+                if (!visible) {
+                    System.out.println("    (oculto de " + station + "): " + l);
+                }
                 if (visible) {
                     reachable++;
                 }
@@ -263,7 +289,7 @@ public final class CoreSelfTest {
         }
 
         // Pegar eletrodo já colocado, soltar no vazio => volta para a bandeja; pegar e colocar errado => dica
-        BodyModel body = BodyModel.adultSupine();
+        BodyModel body = newBody();
         TrainingController c = new TrainingController(body);
         Vec3 eye = c.station().eye;
         pressButton(c, HudButton.SELECT);
@@ -302,7 +328,7 @@ public final class CoreSelfTest {
 
     /** A dica "para a direita/esquerda do paciente" tem de valer qualquer que seja o sentido de x do modelo. */
     private static void hintDirections() {
-        BodyModel b = BodyModel.adultSupine();
+        BodyModel b = newBody();
         ExamSession s = new ExamSession(b);
         double left = BodyModel.patientLeftSign();
         Vec3 t = b.target(Lead.V1);
@@ -379,7 +405,7 @@ public final class CoreSelfTest {
     }
 
     private static void controllerLocomotion() {
-        BodyModel body = BodyModel.adultSupine();
+        BodyModel body = newBody();
         TrainingController c = new TrainingController(body);
 
         // Tocar no piso teleporta; tocar na maca/corpo não
@@ -411,7 +437,7 @@ public final class CoreSelfTest {
         check(Room.isWalkable(c.eye().x, c.eye().z), "caminhar nunca entra na maca: " + c.eye());
 
         // Caminhar em relação ao olhar: frente, trás, lado direito e esquerdo, e olhar vertical
-        TrainingController w = new TrainingController(BodyModel.adultSupine());
+        TrainingController w = new TrainingController(newBody());
         w.teleportTo(new Vec3(-1.0, Room.FLOOR_Y, 0.5));
         Vec3 w0 = w.eye();
         w.walkRelativeToGaze(new Vec3(1, 0, 0), 0.5, 0);           // olhando o paciente (+x), para frente: bloqueado
@@ -495,7 +521,7 @@ public final class CoreSelfTest {
         }
 
         // Tocar no piso com um eletrodo na mão teleporta e mantém o eletrodo
-        BodyModel body2 = BodyModel.adultSupine();
+        BodyModel body2 = newBody();
         TrainingController d = new TrainingController(body2);
         pressButton(d, HudButton.SELECT);
         check(d.electrodeSelectionEnabled(), "seleção habilitada");
@@ -516,7 +542,7 @@ public final class CoreSelfTest {
         check(d.held() == null && d.isOnTray(Lead.LA), "tocar no vazio devolve o eletrodo à bandeja");
 
         // A bandeja esconde o piso atrás dela: errar a mira entre os eletrodos não teleporta
-        TrainingController e = new TrainingController(BodyModel.adultSupine());
+        TrainingController e = new TrainingController(newBody());
         pressButton(e, HudButton.SELECT);
         TrainingController.Station st = e.station();
         Vec3 perp = Vec3.UP.cross(st.trayAxis);
@@ -528,7 +554,7 @@ public final class CoreSelfTest {
         check(e.eye() == beforeEye, "tocar na bandeja não move o examinador");
 
         // Atalho "Ir para": leva o examinador ao ponto de vista predefinido
-        TrainingController f = new TrainingController(BodyModel.adultSupine());
+        TrainingController f = new TrainingController(newBody());
         f.teleportTo(new Vec3(-2.0, Room.FLOOR_Y, 2.5));
         pressButton(f, HudButton.STATION);
         check(f.consumeStationChange(), "atalho sinaliza para reorientar a cabeça");
@@ -570,7 +596,7 @@ public final class CoreSelfTest {
         check(maxL < 0.05, "eletrodo solto: linha quase reta " + maxL);
         check(maxA < 3 && diff / count > 0.1, "sinal anormal é diferente do normal e limitado");
 
-        BodyModel body = BodyModel.adultSupine();
+        BodyModel body = newBody();
         TrainingController c = new TrainingController(body);
         check(c.traySlot(Lead.V1).y > 0.2, "suporte dos conectores elevado em 25 cm: " + c.traySlot(Lead.V1).y);
         check(!Room.isWalkable(EcgMachine.CX, EcgMachine.CZ), "não dá para entrar no aparelho de ECG");
@@ -637,8 +663,46 @@ public final class CoreSelfTest {
         check(c.hoverEcg(), "botão alcançável do lado oposto");
     }
 
+    private static void stableHint() {
+        BodyModel body = newBody();
+        TrainingController c = new TrainingController(body);
+        Vec3 eye = c.eye();
+        pressButton(c, HudButton.SELECT);
+        c.update(new Ray(eye, c.traySlot(Lead.V2).sub(eye)));
+        c.tap();
+        Vec3 wrong = body.target(Lead.V2).add(new Vec3(0, 0, 0.10));
+        BodyModel.SurfaceHit sh = body.raycast(new Ray(eye, wrong.sub(eye)), 6);
+        c.update(new Ray(eye, sh.point.sub(eye)));
+        c.tap();
+        c.update(new Ray(eye, sh.point.sub(eye)));
+        String hint = c.hudState().message;
+        check(hint.startsWith("V2:"), "dica após colocar errado: " + hint);
+        // Olhar para o chão, para o painel ou para o ECG não troca a dica
+        Vec3 floorDir = new Vec3(-0.4, -1.0, 0.2);
+        c.update(new Ray(eye, floorDir));
+        check(c.hoverFloor() && c.hudState().message.equals(hint), "hover no chão mantém a dica");
+        Vec3 panel = c.hudPanel().center;
+        c.update(new Ray(eye, panel.sub(eye)));
+        check(c.hudState().message.equals(hint), "olhar o painel mantém a dica");
+        c.update(new Ray(eye, c.ecg().buttonCenter().sub(eye)));
+        check(c.hudState().message.equals(hint), "olhar o botão do ECG mantém a dica");
+        // Pegando de novo, a dica continua visível
+        c.update(new Ray(eye, c.electrode(Lead.V2).position.sub(eye)));
+        c.tap();
+        check(c.held() == Lead.V2, "pegou V2 de novo");
+        c.update(new Ray(eye, floorDir));
+        String held = c.hudState().message;
+        check(held.startsWith("Segurando V2") && held.contains("dica"), "dica mantida na mão: " + held);
+        // Ao colocar no lugar certo a dica some
+        c.update(new Ray(eye, body.target(Lead.V2).sub(eye)));
+        c.tap();
+        c.update(new Ray(eye, floorDir));
+        check(!c.hudState().message.contains("dica") && !c.hudState().message.startsWith("V2:"),
+                "acertou: dica removida: " + c.hudState().message);
+    }
+
     private static void lockedElectrodes() {
-        BodyModel body = BodyModel.adultSupine();
+        BodyModel body = newBody();
         TrainingController c = new TrainingController(body);
         Vec3 eye = c.eye();
         pressButton(c, HudButton.SELECT);

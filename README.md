@@ -94,8 +94,16 @@ app/    Android: renderizador OpenGL ES 2.0 estéreo, giroscópio (HeadTracker),
 docs/   Análise do projeto original e mapa de migração.
 ```
 
-- O paciente e a maca são **gerados por código** (cápsulas e um cilindro elíptico): a mesma descrição desenha o corpo,
-  faz o raio do olhar achar a pele e calcula os alvos. Não usa os `.wrl`.
+- O **paciente** é o avatar `Homem.wrl` do projeto original, convertido para OBJ e deitado na maca
+  (`tools/make_patient.py` + `tools/wrl2obj.py`; resultado em `core/src/main/resources/models/` e a textura em
+  `app/src/main/assets/`). Os braços são afastados ~26° para liberar a linha axilar média (V6). O raio do olhar acha a pele
+  na própria malha (`TriMesh`) e os alvos V1–V6/membros são calculados sobre ela. Se o modelo não carregar, o app usa o
+  corpo procedural de reserva (cápsulas).
+- A **sala** é um consultório: piso de madeira, forro de placas com painéis de luz, **lâmpada pendente** sobre o paciente
+  (a fonte de luz da cena), lambri e rodapé, janela com cortinas, estante, mesa com monitor, arquivo, plantas e pôsteres
+  (posição dos eletrodos, coração, fita de ECG, relógio de parede com a hora real, diplomas, calendário, mural...).
+- **Dica fixa:** depois de posicionar um eletrodo no lugar errado, o painel mantém a dica de correção (também enquanto
+  o eletrodo está na mão) e nenhum texto de "olhar para..." a substitui até acertar.
 - Eixos da cena (metros): y = cima, z = em direção aos pés, topo da maca em y = 0; a cabeça fica em -z e a face para cima:
   a **direita do paciente é -x** e a esquerda é +x (`BodyModel.patientLeftSign()`).
 
@@ -112,7 +120,7 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
 
 ## Estado atual e limitações
 
-- O **núcleo está testado** (3778 verificações: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
+- O **núcleo está testado** (7602 verificações, rodando com o paciente em malha e com o corpo de reserva: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
   fluxo completo de olhar/toque).
 - O **app Android ainda não foi compilado nem executado num aparelho** (o ambiente onde foi escrito não tem Android SDK).
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.
@@ -122,7 +130,7 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
   Falta: gerar o APK, testar num aparelho/emulador e ajustar conforto (altura dos olhos, tamanhos).
 - Sem correção de distorção das lentes: a imagem é lado a lado simples. Para óculos Cardboard com boa qualidade,
   o próximo passo é integrar o SDK do Cardboard ou OpenXR.
-- Fora do escopo desta versão (existiam no original): aparelho de ECG, consultório, livro, avatares, EEG e EMG, fios.
+- Fora do escopo desta versão (existiam no original): livro, EEG e EMG, fios. Os pôsteres e a decoração são desenhados por código (`DecorPainter`), sem as texturas originais.
 - Posições e tolerâncias seguem a descrição clássica das derivações num adulto genérico; é ferramenta de treino,
   não referência clínica. Variações anatômicas (mama, biotipo) não são modeladas.
 

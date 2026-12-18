@@ -2,8 +2,11 @@ package com.marcelnagm.biovrml.core;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Properties;
 
 /**
  * Paciente adulto deitado em decúbito dorsal sobre a maca (topo da maca em y = 0).
@@ -105,7 +108,81 @@ public final class BodyModel {
     private final EnumMap<Lead, Vec3> targets = new EnumMap<>(Lead.class);
     private final EnumMap<Lead, Double> tolerances = new EnumMap<>(Lead.class);
 
+    /** Malha do paciente (modelo original Homem.wrl convertido); null quando o corpo é o modelo procedural. */
+    private TriMesh mesh;
+
     private BodyModel() {
+    }
+
+    /**
+     * Paciente com a malha texturizada do projeto original (recurso /models/patient.obj). Se o recurso não puder ser
+     * lido, volta ao corpo procedural.
+     */
+    public static BodyModel patient() {
+        try (InputStream in = BodyModel.class.getResourceAsStream("/models/patient.obj");
+             InputStream pin = BodyModel.class.getResourceAsStream("/models/patient.properties")) {
+            if (in == null || pin == null) {
+                return adultSupine();
+            }
+            BodyModel m = new BodyModel();
+            m.mesh = TriMesh.parseObj(in);
+            Properties pr = new Properties();
+            pr.load(pin);
+            m.buildMeshTargets(pr);
+            return m;
+        } catch (IOException | RuntimeException e) { 
+            return adultSupine();
+        }
+    }
+
+    /** Malha do paciente, ou null no modelo procedural. */
+    public TriMesh mesh() {
+        return mesh;
+    }
+
+    private static double[] xz(Properties pr, String key) {
+        String[] t = pr.getProperty(key).split(",");
+        return new double[]{Double.parseDouble(t[0].trim()), Double.parseDouble(t[1].trim())};
+    }
+
+    private void buildMeshTargets(Properties pr) {
+        for (Lead l : new Lead[]{Lead.LA, Lead.RA, Lead.LL, Lead.RL}) {
+            double[] p = xz(pr, l.name());
+            targets.put(l, dropOnto(p[0], p[1]));
+        }
+        double z4 = Double.parseDouble(pr.getProperty("ics4_z"));
+        double z5 = Double.parseDouble(pr.getProperty("ics5_z"));
+        Vec3 v1 = chestPoint(-0.030, z4);
+        Vec3 v2 = chestPoint(0.030, z4);
+        Vec3 v4 = chestPoint(0.100, z5);
+        Vec3 v3 = dropOnto((v2.x + v4.x) / 2, (z4 + z5) / 2);
+        targets.put(Lead.V1, v1);
+        targets.put(Lead.V2, v2);
+        targets.put(Lead.V3, v3);
+        targets.put(Lead.V4, v4);
+        targets.put(Lead.V5, chestPoint(0.150, z5));
+        targets.put(Lead.V6, chestPoint(0.190, z5));
+        fillTolerances();
+    }
+
+    /** Ponto da pele do tórax a "arc" metros (com sinal) da linha média (x = 0), seguindo o contorno no nível z. */
+    private Vec3 chestPoint(double arc, double z) {
+        double sign = arc < 0 ? -1 : 1;
+        double target = Math.abs(arc);
+        final double dx = 0.0005;
+        double x = 0, acc = 0;
+        Vec3 prev = dropOnto(0, z);
+        while (true) {
+            x += dx;
+            Vec3 cur = dropOnto(sign * x, z);
+            double step = cur.distance(prev);
+            if (acc + step >= target) {
+                double f = (target - acc) / step;
+                return prev.add(cur.sub(prev).scale(f));
+            }
+            acc += step;
+            prev = cur;
+        }
     }
 
     public static BodyModel adultSupine() {
@@ -156,6 +233,10 @@ public final class BodyModel {
         targets.put(Lead.V5, v5);
         targets.put(Lead.V6, v6);
 
+        fillTolerances();
+    }
+
+    private void fillTolerances() {
         for (Lead l : Lead.values()) {
             double tol;
             if (!l.precordial) {
@@ -189,6 +270,9 @@ public final class BodyModel {
     }
 
     public double sdf(Vec3 p) {
+        if (mesh != null) {
+            return mesh.distance(p);   // distância sem sinal à pele
+        }
         double d = Double.MAX_VALUE;
         for (int i = 0; i < parts.size(); i++) {
             d = Math.min(d, parts.get(i).sdf(p));
@@ -197,6 +281,9 @@ public final class BodyModel {
     }
 
     public Vec3 normalAt(Vec3 p) {
+        if (mesh != null) {
+            return mesh.normalNear(p);
+        }
         final double e = 1e-3;
         double dx = sdf(new Vec3(p.x + e, p.y, p.z)) - sdf(new Vec3(p.x - e, p.y, p.z));
         double dy = sdf(new Vec3(p.x, p.y + e, p.z)) - sdf(new Vec3(p.x, p.y - e, p.z));
@@ -207,6 +294,10 @@ public final class BodyModel {
 
     /** Primeiro ponto da pele atingido pelo raio, ou null. */
     public SurfaceHit raycast(Ray ray, double maxDist) {
+        if (mesh != null) {
+            TriMesh.Hit h = mesh.raycast(ray, maxDist);
+            return h == null ? null : new SurfaceHit(h.point, h.normal, h.t);
+        }
         double t = 0;
         for (int i = 0; i < 300; i++) {
             Vec3 p = ray.at(t);
