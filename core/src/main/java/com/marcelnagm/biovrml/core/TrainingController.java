@@ -54,8 +54,10 @@ public final class TrainingController {
     private static final double PICK_RADIUS = 0.035;
     private static final double MAX_BODY_DIST = 4.0;
 
-    private final BodyModel body;
-    private final ExamSession session;
+    private BodyModel body;
+    private ExamSession session;
+    private PatientKind patientKind = PatientKind.MALE;
+    private int patientVersion;
     /** Âncora da bandeja e do painel; escolhida pelo lado da maca em que o examinador está. */
     private Station station = Station.DIREITA;
     private boolean stationChanged;
@@ -99,6 +101,33 @@ public final class TrainingController {
 
     public BodyModel body() {
         return body;
+    }
+
+    public PatientKind patientKind() {
+        return patientKind;
+    }
+
+    /** Incrementa a cada troca de paciente (o desenho recarrega a malha e a textura). */
+    public int patientVersion() {
+        return patientVersion;
+    }
+
+    /** Troca o paciente: recomeça o exame (modo e nível são mantidos). */
+    public void setPatient(PatientKind kind) {
+        patientKind = kind;
+        body = BodyModel.patient(kind);
+        TrainingMode mode = session.mode();
+        Difficulty diff = session.difficulty();
+        session = new ExamSession(body);
+        session.setMode(mode);
+        session.setDifficulty(diff);
+        held = null;
+        lastPlaced = null;
+        heldHint = null;
+        hoverLead = null;
+        lastSessionVersion = -1;
+        patientVersion++;
+        hudDirty = true;
     }
 
     public Station station() {
@@ -491,6 +520,9 @@ public final class TrainingController {
             case VERIFY:
                 session.verify();
                 break;
+            case PATIENT:
+                setPatient(patientKind.next());
+                break;
             case ECG_VIEW: {
                 Vec3 t = EcgMachine.screenCenter();
                 Vec3 d = new Vec3(t.x - eye.x, 0, t.z - eye.z);
@@ -548,6 +580,7 @@ public final class TrainingController {
         s.buttonLabels[HudButton.STATION.ordinal()] = "Ir para: " + station.next().label;
         s.buttonLabels[HudButton.VERIFY.ordinal()] = "Verificar";
         s.buttonLabels[HudButton.ECG_VIEW.ordinal()] = "Olhar o ECG";
+        s.buttonLabels[HudButton.PATIENT.ordinal()] = "Paciente: " + patientKind.label;
         for (HudButton b : HudButton.values()) {
             s.buttonEnabled[b.ordinal()] = isEnabled(b);
         }

@@ -94,8 +94,8 @@ app/    Android: renderizador OpenGL ES 2.0 estéreo, giroscópio (HeadTracker),
 docs/   Análise do projeto original e mapa de migração.
 ```
 
-- O **paciente** é o avatar `Homem.wrl` do projeto original, convertido para OBJ e deitado na maca
-  (`tools/make_patient.py` + `tools/wrl2obj.py`; resultado em `core/src/main/resources/models/` e a textura em
+- Há **dois pacientes**, alternados pelo botão **Paciente** do painel (o exame recomeça; modo e nível são mantidos): o homem (`Homem.wrl`) e a mulher (`mulher.wrl`), ambos do projeto original. Cada um tem alvos próprios medidos na malha (`models/patient*.properties`). O **paciente** masculino é o avatar `Homem.wrl` do projeto original, convertido para OBJ e deitado na maca
+  (`tools/make_patient.py m|f` + `tools/wrl2obj.py`; resultado em `core/src/main/resources/models/` e a textura em
   `app/src/main/assets/`). Os braços são afastados ~26° para liberar a linha axilar média (V6). O raio do olhar acha a pele
   na própria malha (`TriMesh`) e os alvos V1–V6/membros são calculados sobre ela. Se o modelo não carregar, o app usa o
   corpo procedural de reserva (cápsulas).
@@ -120,7 +120,7 @@ Aparelho: Android 7.0+ (API 24), OpenGL ES 2.0 e giroscópio / sensor de vetor d
 
 ## Estado atual e limitações
 
-- O **núcleo está testado** (7602 verificações, rodando com o paciente em malha e com o corpo de reserva: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
+- O **núcleo está testado** (11439 verificações, rodando com o homem, a mulher e o corpo de reserva: geometria, regras, dicas de direção, malhas, painel, sala e locomoção,
   fluxo completo de olhar/toque).
 - O **app Android ainda não foi compilado nem executado num aparelho** (o ambiente onde foi escrito não tem Android SDK).
   Foi compilado apenas contra stubs das APIs do Android, e a conversão dos eixos do giroscópio foi conferida numericamente.

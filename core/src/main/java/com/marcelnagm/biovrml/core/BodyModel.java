@@ -119,8 +119,12 @@ public final class BodyModel {
      * lido, volta ao corpo procedural.
      */
     public static BodyModel patient() {
-        try (InputStream in = BodyModel.class.getResourceAsStream("/models/patient.obj");
-             InputStream pin = BodyModel.class.getResourceAsStream("/models/patient.properties")) {
+        return patient(PatientKind.MALE);
+    }
+
+    public static BodyModel patient(PatientKind kind) {
+        try (InputStream in = BodyModel.class.getResourceAsStream("/models/" + kind.base + ".obj");
+             InputStream pin = BodyModel.class.getResourceAsStream("/models/" + kind.base + ".properties")) {
             if (in == null || pin == null) {
                 return adultSupine();
             }
@@ -154,14 +158,17 @@ public final class BodyModel {
         double z5 = Double.parseDouble(pr.getProperty("ics5_z"));
         Vec3 v1 = chestPoint(-0.030, z4);
         Vec3 v2 = chestPoint(0.030, z4);
-        Vec3 v4 = chestPoint(0.100, z5);
+        double a4 = Double.parseDouble(pr.getProperty("arc4", "0.100"));
+        double a5 = Double.parseDouble(pr.getProperty("arc5", "0.150"));
+        double a6 = Double.parseDouble(pr.getProperty("arc6", "0.190"));
+        Vec3 v4 = chestPoint(a4, z5);
         Vec3 v3 = dropOnto((v2.x + v4.x) / 2, (z4 + z5) / 2);
         targets.put(Lead.V1, v1);
         targets.put(Lead.V2, v2);
         targets.put(Lead.V3, v3);
         targets.put(Lead.V4, v4);
-        targets.put(Lead.V5, chestPoint(0.150, z5));
-        targets.put(Lead.V6, chestPoint(0.190, z5));
+        targets.put(Lead.V5, chestPoint(a5, z5));
+        targets.put(Lead.V6, chestPoint(a6, z5));
         fillTolerances();
     }
 

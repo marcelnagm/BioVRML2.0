@@ -126,6 +126,7 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     private int solidProg, aPos, aNormal, uMvp, uModel, uNormalMat, uColor, uLightPos, uUnlit;
     private int skinProg, kPos, kNormal, kUv, kMvp, kTex, kLightPos;
     private PatientMesh patientMesh;
+    private int loadedPatientVersion;
     private int patientTex;
     private static final int T_FLOOR = 0, T_CEIL = 1, T_GLOW = 2, T_LEADS = 3, T_HEART = 4, T_STRIP = 5, T_CLOCK = 6,
             T_DIPLOMA = 7, T_LAND = 8, T_CAL = 9, T_EYE = 10, T_BULL = 11, T_HAND = 12, T_VIEW = 13, T_MON = 14, T_COUNT = 15;
@@ -266,12 +267,17 @@ final class VrRenderer implements GLSurfaceView.Renderer {
     /** Textura + malha do paciente; se algo falhar, o corpo procedural continua sendo desenhado. */
     private void loadPatient() {
         patientMesh = null;
+        loadedPatientVersion = controller.patientVersion();
+        if (patientTex != 0) {
+            GLES20.glDeleteTextures(1, new int[]{patientTex}, 0);
+            patientTex = 0;
+        }
         TriMesh m = controller.body().mesh();
         if (m == null || assets == null) {
             return;
         }
         try {
-            Bitmap skin = BitmapFactory.decodeStream(assets.open("patient.jpg"));
+            Bitmap skin = BitmapFactory.decodeStream(assets.open(controller.patientKind().base + ".jpg"));
             if (skin == null) {
                 return;
             }
@@ -653,6 +659,10 @@ final class VrRenderer implements GLSurfaceView.Renderer {
             lastEcgPaintNs = now;
         }
 
+        if (controller.patientVersion() != loadedPatientVersion) {   // botão "Paciente": troca malha e textura
+            loadPatient();
+            buildStaticScene();
+        }
         if (now - lastClockNs >= 1_000_000_000L) {   // relógio de parede: ponteiros em dia
             Bitmap clock = DecorPainter.clock();
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, decorTex[T_CLOCK]);

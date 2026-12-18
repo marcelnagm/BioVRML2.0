@@ -6,7 +6,7 @@ public final class HudLayout {
 
     public static final double ROW_LEFT = 0.03, ROW_RIGHT = 0.57, ROW_TOP = 0.13, ROW_H = 0.068;
 
-    public static final double BTN_LEFT = 0.61, BTN_RIGHT = 0.97, BTN_TOP = 0.13, BTN_H = 0.09, BTN_STEP = 0.103;
+    public static final double BTN_LEFT = 0.61, BTN_RIGHT = 0.97, BTN_TOP = 0.13, BTN_H = 0.08, BTN_STEP = 0.092;
 
     public static final double MSG_LEFT = 0.03, MSG_RIGHT = 0.97, MSG_TOP = 0.86, MSG_BOTTOM = 0.98;
 

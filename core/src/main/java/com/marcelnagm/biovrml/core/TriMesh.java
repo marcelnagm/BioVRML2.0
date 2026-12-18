@@ -21,6 +21,7 @@ public final class TriMesh {
     public final float[] uv;       // u,v por vértice (v do OBJ, origem embaixo)
     public final int[] idx;        // 3 por triângulo
 
+    private static final double EPS = 1e-7;
     private final double minX, minY, minZ, maxX, maxY, maxZ;
 
     private TriMesh(float[] pos, float[] normal, float[] uv, int[] idx) {
@@ -168,12 +169,12 @@ public final class TriMesh {
             double inv = 1.0 / det;
             double tx = ox - pos[a], ty = oy - pos[a + 1], tz = oz - pos[a + 2];
             double u = (tx * px + ty * py + tz * pz) * inv;
-            if (u < 0 || u > 1) {
+            if (u < -EPS || u > 1 + EPS) {
                 continue;
             }
             double qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
             double w = (dx * qx + dy * qy + dz * qz) * inv;
-            if (w < 0 || u + w > 1) {
+            if (w < -EPS || u + w > 1 + EPS) {
                 continue;
             }
             double tt = (e2x * qx + e2y * qy + e2z * qz) * inv;

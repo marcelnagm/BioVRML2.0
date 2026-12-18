@@ -17,17 +17,19 @@ public final class CoreSelfTest {
 
     /** true: paciente em malha (modelo original); false: corpo procedural de reserva. */
     private static boolean meshBody = true;
+    private static PatientKind kind = PatientKind.MALE;
 
     private static BodyModel newBody() {
-        BodyModel b = meshBody ? BodyModel.patient() : BodyModel.adultSupine();
+        BodyModel b = meshBody ? BodyModel.patient(kind) : BodyModel.adultSupine();
         check((b.mesh() != null) == meshBody, "tipo de corpo carregado");
         return b;
     }
 
     public static void main(String[] args) {
-        for (int pass = 0; pass < 2; pass++) {
-            meshBody = pass == 0;
-            System.out.println(meshBody ? "== paciente em malha ==" : "== corpo procedural ==");
+        for (int pass = 0; pass < 3; pass++) {
+            meshBody = pass < 2;
+            kind = pass == 1 ? PatientKind.FEMALE : PatientKind.MALE;
+            System.out.println(meshBody ? "== paciente em malha: " + kind.label + " ==" : "== corpo procedural ==");
             runAll();
         }
         System.out.println(checks + " verificações, " + failures + " falhas");
@@ -49,6 +51,7 @@ public final class CoreSelfTest {
         lockedElectrodes();
         ecgMachine();
         stableHint();
+        switchPatient();
     }
 
     private static void bodyAndTargets() {
@@ -336,7 +339,9 @@ public final class CoreSelfTest {
         // Eletrodo 3 cm para a ESQUERDA do paciente => mandar mover para a DIREITA do paciente
         s.place(Lead.V1, new Vec3(t.x + left * 0.03, t.y, t.z), Vec3.UP);
         String h = s.status(Lead.V1).hint;
-        check(s.status(Lead.V1).state == LeadStatus.State.INCORRECT, "V1 3 cm lateral é incorreto");
+        // (num tórax estreito, 3 cm para a esquerda de V1 já pode estar mais perto de V2 => "local de outro")
+        check(s.status(Lead.V1).state == LeadStatus.State.INCORRECT || s.status(Lead.V1).state == LeadStatus.State.SWAPPED,
+                "V1 3 cm lateral não é correto");
         check(h.contains("direita do paciente") && !h.contains("esquerda do paciente"),
                 "eletrodo à esquerda => mover para a direita: " + h);
 
@@ -699,6 +704,25 @@ public final class CoreSelfTest {
         c.update(new Ray(eye, floorDir));
         check(!c.hudState().message.contains("dica") && !c.hudState().message.startsWith("V2:"),
                 "acertou: dica removida: " + c.hudState().message);
+    }
+
+    private static void switchPatient() {
+        TrainingController c = new TrainingController(newBody());
+        c.session().setMode(TrainingMode.TREINO);
+        c.session().place(Lead.V1, c.body().target(Lead.V1), Vec3.UP);
+        int v0 = c.patientVersion();
+        HudState hs = c.hudState();
+        check(hs.buttonLabels[HudButton.PATIENT.ordinal()].startsWith("Paciente: "), "botão Paciente no painel");
+        pressButton(c, HudButton.PATIENT);
+        check(c.patientVersion() == v0 + 1, "troca incrementa a versão");
+        check(c.patientKind() == PatientKind.FEMALE, "segundo paciente é a mulher");
+        check(c.body().mesh() != null && c.session().placedCount() == 0, "exame recomeça com a nova malha");
+        check(c.session().mode() == TrainingMode.TREINO, "modo é mantido na troca");
+        Vec3 f = c.body().target(Lead.V4);
+        pressButton(c, HudButton.PATIENT);
+        check(c.patientKind() == PatientKind.MALE && c.body().target(Lead.V4).distance(f) > 1e-6, "volta ao homem");
+        double[] r = HudLayout.buttonRect(HudButton.PATIENT);
+        check(r[3] < HudLayout.MSG_TOP, "botão Paciente não invade a mensagem");
     }
 
     private static void lockedElectrodes() {
